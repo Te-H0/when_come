@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import App from "./app/App.tsx"
 import "./styles/index.css"
 import { Startup } from "./app/Startup"
+import { PersonalSplash } from "./features/startup/components/PersonalSplash"
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -15,9 +16,9 @@ const queryClient = new QueryClient({
 
 const root = document.getElementById('root');
 if (root) createRoot(root).render(
-  <Startup>
-    <QueryClientProvider client={queryClient}>
-      <App />
-    </QueryClientProvider>
-  </Startup>,
+  <QueryClientProvider client={queryClient}>
+    <Startup>
+      <PersonalSplash><App /></PersonalSplash>
+    </Startup>
+  </QueryClientProvider>,
 );

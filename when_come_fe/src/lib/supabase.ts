@@ -60,3 +60,14 @@ export async function getJwt(): Promise<string | null> {
   }
   return session?.access_token ?? null;
 }
+
+/** Reads the established local session after initAuth; it never signs another user in. */
+export async function getCurrentUserId(): Promise<string | null> {
+  if (import.meta.env.DEV && import.meta.env.VITE_LOCAL_DEMO === 'true') {
+    const { DEMO_USER_ID } = await import('@/dev/demo/session');
+    return DEMO_USER_ID;
+  }
+  const { data: { session }, error } = await getSupabaseClient().auth.getSession();
+  if (error) throw error;
+  return session?.user.id ?? null;
+}
