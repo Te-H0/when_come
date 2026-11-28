@@ -2,7 +2,7 @@ import { lazy, Suspense } from 'react'
 import type { ReactNode } from 'react'
 import BottomNav from '@/components/BottomNav'
 
-const DemoPanel = import.meta.env.DEV && import.meta.env.VITE_LOCAL_DEMO === 'true'
+const DemoPanel = import.meta.env.DEV && import.meta.env.VITE_LOCAL_DEMO === 'true' && import.meta.env.VITE_PERSONAL_SPLASH_PREVIEW !== 'true'
   ? lazy(() => import('@/dev/demo/DemoPanel')) : null
 
 interface PageShellProps {

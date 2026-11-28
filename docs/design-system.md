@@ -23,6 +23,7 @@
 | 버튼 텍스트 | `text-button` |
 | 페이지 배경 | (PageShell이 처리, 직접 칠하지 마라) |
 | 카드 배경 | `surface-card` |
+| 개인 시작 사진 주변 배경 | `--surface-startup-photo` (`#DEDAD4`, 따뜻한 회색) |
 | 인풋 배경 | `surface-input` |
 | 1차 텍스트 (#111827) | `text-primary` |
 | 2차 텍스트 (#6B7280) | `text-secondary` |
