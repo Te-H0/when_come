@@ -5,6 +5,7 @@ import { Label } from '@/components/ui/label';
 import { MapSearchResults } from '@/features/map/components/MapSearchResults';
 import { stopKey } from '@/features/map/types/map';
 import { useDiscoverySearch } from '@/features/search/hooks/useDiscoverySearch';
+import { useSearchKeyboardDismiss } from '@/features/search/hooks/useSearchKeyboardDismiss';
 import { searchRoutePlaces } from '../services/searchRoutePlaces';
 import type { ApiPlace } from '@/types/api';
 import type { StopSummary } from '@/features/map/types/map';
@@ -30,6 +31,7 @@ function mapPlace(place: RoutePlaceCandidate): StopSummary {
 export default function PlacePicker({ label, placeholder, value, onChange }: PlacePickerProps) {
   const inputId = useId();
   const search = useDiscoverySearch(searchRoutePlaces, 8, value?.name ?? '', value === null);
+  useSearchKeyboardDismiss(inputId, search.resultsKey, !value && search.results.length > 0, search.isComposing);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const changeRef = useRef<HTMLButtonElement>(null);
   const focusChangeRef = useRef(false);
@@ -53,6 +55,7 @@ export default function PlacePicker({ label, placeholder, value, onChange }: Pla
     const candidate = search.results.find(place => `bus:${placeKey(place)}` === selectedKey);
     if (!candidate) return;
     focusChangeRef.current = true;
+    setSelectedKey(null);
     onChange(candidate);
   }
   const mapPlaces = useMemo(() => search.results.map(mapPlace), [search.results]);

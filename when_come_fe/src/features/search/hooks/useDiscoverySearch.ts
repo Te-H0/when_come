@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { getErrorMessage } from '@/lib/errorToast';
 
 /** One cancelable search session per input; IME and stale response guards share the same generation. */
 export function useDiscoverySearch<T>(search: (query: string, signal?: AbortSignal) => Promise<T[]>, limit: number, initialQuery = '', enabled = true) {
   const [query, setQuery] = useState(initialQuery);
-  const [results, setResults] = useState<T[]>([]);
+  const [allResults, setResults] = useState<T[]>([]);
+  const [visibleCount, setVisibleCount] = useState(limit);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isComposing, setIsComposing] = useState(false);
@@ -18,6 +19,7 @@ export function useDiscoverySearch<T>(search: (query: string, signal?: AbortSign
     controllerRef.current?.abort();
     setQuery(text);
     setResults([]);
+    setVisibleCount(limit);
     setError(null);
     setIsLoading(false);
   }
@@ -41,7 +43,8 @@ export function useDiscoverySearch<T>(search: (query: string, signal?: AbortSign
       try {
         const data = await search(term, controller.signal);
         if (controller.signal.aborted || currentGeneration !== generation.current) return;
-        setResults(data.slice(0, limit));
+        setResults(data);
+        setVisibleCount(limit);
         setResultsKey(`${term}:${currentGeneration}`);
       } catch (reason) {
         if (controller.signal.aborted || currentGeneration !== generation.current) return;
@@ -61,5 +64,11 @@ export function useDiscoverySearch<T>(search: (query: string, signal?: AbortSign
     return () => window.removeEventListener('when-come-demo-region', handleRegionChange);
   }, []);
 
-  return { query, results, isLoading, error, resultsKey, changeQuery, handleCompositionStart, handleCompositionEnd, retry: () => setRetry(value => value + 1) };
+  const results = useMemo(() => allResults.slice(0, visibleCount), [allResults, visibleCount]);
+  return {
+    query, results, isLoading, error, resultsKey, isComposing, changeQuery, handleCompositionStart, handleCompositionEnd,
+    remainingCount: Math.max(0, allResults.length - visibleCount),
+    showMore: () => setVisibleCount(count => count + limit),
+    retry: () => setRetry(value => value + 1),
+  };
 }

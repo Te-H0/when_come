@@ -77,7 +77,7 @@ src/
 | route | 저장된 경로 관리 | `RouteManagement.tsx` |
 | setup | 경로 생성/편집 | `SetupRoute.tsx` |
 | home | 활성 경로 대시보드 | `Home.tsx` |
-| favorites | 즐겨찾기 정류장 관리 | `Favorites.tsx` (Stage B 구현 예정) |
+| favorites | 즐겨찾기 정류장 관리와 버스 노선 수정 | `Favorites.tsx`, `AddFavorite.tsx` — `/favorites/add?edit=<id>`에서 기존 선택 유지 |
 | stop-picker | 정류장 검색+호선+방향 선택 | `UnifiedStopPicker.tsx` |
 
 ## 라우팅
@@ -176,3 +176,7 @@ groupedSegments: Map<stepGroup, RouteSegment[]>
 - `handleRemoveNode`: 제거 후 stepGroup 번호 연속 재정렬
 - 버스 노선 선택: 사용자가 드롭다운에서 직접 선택 (자동 선택 없음)
 - **전체 추가 동작 (2026-05-08~):** "전체 추가" 버튼은 각 노드를 **별도 stepGroup**으로 추가. 같은 stepGroup의 대안 정류장은 명시적 "대안 정류장 추가" 버튼으로만 등록. 과거 `handleAddAllNodes`가 `for...await` 루프 내내 stale `nodes` 클로저를 참조해 모든 노드가 동일 stepGroup으로 들어가던 버그 수정 — `forcedNewGroup` 인자로 호출자가 명시적으로 stepGroup 증가시켜 전달.
+
+## 모바일 입력과 지도 — 2026-11-28
+
+공유 키보드 감지는 iOS visualViewport와 Android viewport 축소를 처리한다. 입력 중 하단 메뉴·저장바를 숨기며, 검색 결과가 준비되고 한글 조합이 끝나면 짧은 대기 후 해당 검색창의 키보드를 닫는다. 지도는 번호형 핀과 목록 번호를 대응하고 44px 터치 영역을 유지한다. 정류장 검색은 전체 응답을 보존하고 20개씩 펼쳐 추가 API 요청 없이 선택할 수 있다.

@@ -802,7 +802,7 @@ export default function SetupRoute() {
       {/* Sticky 저장 버튼 — BottomNav 위에 고정 */}
       {nodes.length > 0 && (
         <div
-          className="fixed left-0 right-0 z-20 px-4 pb-3 pt-2"
+          className="app-sticky-footer fixed left-0 right-0 z-20 px-4 pb-3 pt-2"
           style={{
             bottom: 'calc(var(--bottom-nav-total) + var(--keyboard-inset-height, 0px))',
             background: 'linear-gradient(to top, var(--surface-page) 60%, transparent)',

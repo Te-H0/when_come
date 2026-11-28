@@ -52,6 +52,7 @@ interface FavoriteCardProps {
   elapsedSec: number
   onUpdateAlias: (alias: string | null) => Promise<void>
   onDelete: () => void
+  onEdit: () => void
 }
 
 function FavoriteCard({
@@ -62,6 +63,7 @@ function FavoriteCard({
   elapsedSec,
   onUpdateAlias,
   onDelete,
+  onEdit,
 }: FavoriteCardProps) {
   const [showMenu, setShowMenu] = useState(false)
   const [expandedLines, setExpandedLines] = useState<Record<string, boolean>>({})
@@ -165,6 +167,15 @@ function FavoriteCard({
             </button>
             {showMenu && (
               <div className="absolute right-0 top-8 z-20 bg-surface-card rounded-card border border-border-default shadow-floating w-32 overflow-hidden">
+                {fav.stop_type === 'bus' && (
+                  <button
+                    type="button"
+                    onClick={() => { setShowMenu(false); onEdit() }}
+                    className="min-h-11 w-full px-4 py-2.5 text-left text-body text-text-primary hover:bg-surface-muted"
+                  >
+                    수정
+                  </button>
+                )}
                 <button
                   onClick={handleDelete}
                   className="w-full px-4 py-2.5 text-left text-body text-text-danger hover:bg-surface-danger-soft transition-colors"
@@ -694,6 +705,7 @@ export default function Favorites() {
                       elapsedSec={elapsedSec}
                       onUpdateAlias={(alias) => handleUpdateAlias(fav, alias)}
                       onDelete={() => handleDelete(fav)}
+                      onEdit={() => navigate(`/favorites/add?edit=${encodeURIComponent(fav.id)}`)}
                     />
                   )
                 })}

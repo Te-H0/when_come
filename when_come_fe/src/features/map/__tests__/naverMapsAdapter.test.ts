@@ -14,7 +14,8 @@ describe('지도 SDK 어댑터', () => {
     expect(markers[0].options.position).toEqual({ lat: 37.5, lng: 127 });
     clicks.get(markers[0])?.();
     expect(onSelect).toHaveBeenCalledWith(['subway:one', 'subway:two']);
-    expect(markers[0].options.icon.content.textContent).toContain('<img');
+    expect(markers[0].options.icon.content.getAttribute('aria-label')).toContain('<img');
+    expect(markers[0].options.icon.content.textContent).toBe('1');
     expect(markers[0].options.icon.content.querySelector('img')).toBeNull();
   });
 

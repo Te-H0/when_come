@@ -13,13 +13,25 @@ export interface StopMapAdapter {
   create: (container: HTMLElement, center: MapCoordinates) => StopMapView;
 }
 
-function markerContent(stop: MappableStop, selected: boolean): HTMLElement {
-  const element = document.createElement('span');
-  element.className = selected
-    ? 'block max-w-48 break-words rounded-control border-2 border-primary bg-primary p-3 text-button text-primary-foreground shadow-card'
-    : 'block max-w-48 break-words rounded-control border border-border-default bg-surface-card p-3 text-label text-text-primary shadow-card';
-  // Never interpolate provider names into HTML.
-  element.textContent = `${selected ? '선택 · ' : ''}${stop.name}${stop.laneName ? ` · ${stop.laneName}` : ''}`;
+function markerContent(stop: MappableStop, selected: boolean, number: number): HTMLElement {
+  const element = document.createElement('button');
+  element.type = 'button';
+  element.className = 'relative flex size-11 items-center justify-center rounded-pill bg-transparent p-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring-focus';
+  const name = `${stop.name}${stop.laneName ? ` · ${stop.laneName}` : ''}`;
+  element.setAttribute('aria-label', `${number}. ${name}`);
+  element.setAttribute('aria-pressed', String(selected));
+  const badge = document.createElement('span');
+  badge.className = selected
+    ? 'flex size-8 shrink-0 items-center justify-center rounded-pill border-2 border-primary bg-primary text-button text-primary-foreground shadow-card'
+    : 'flex size-7 shrink-0 items-center justify-center rounded-pill border-2 border-surface-card bg-text-primary text-caption text-white shadow-card';
+  badge.textContent = String(number);
+  element.append(badge);
+  if (selected) {
+    const label = document.createElement('span');
+    label.className = 'pointer-events-none absolute bottom-full left-1/2 mb-1 max-w-40 -translate-x-1/2 truncate rounded-control bg-primary px-2 py-1 text-caption text-primary-foreground shadow-card';
+    label.textContent = `선택 · ${name}`;
+    element.append(label);
+  }
   return element;
 }
 
@@ -38,6 +50,7 @@ export function createNaverMapsAdapter(sdk: NaverMapsSdk): StopMapAdapter {
       let destroyed = false;
       interface MapMarker {
         stop: MappableStop;
+        number: number;
         marker: InstanceType<NaverMapsSdk['Marker']>;
         listener?: unknown;
       }
@@ -58,12 +71,12 @@ export function createNaverMapsAdapter(sdk: NaverMapsSdk): StopMapAdapter {
           const currentMarkers = markers;
           const validStops = stops.filter(isMapCoordinates);
           try {
-            validStops.forEach(stop => {
+            validStops.forEach((stop, index) => {
               const marker = new sdk.Marker({
                 position: new sdk.LatLng(stop.lat, stop.lng), map,
-                icon: { content: markerContent(stop, stopKey(stop) === selectedKey) }, title: stop.name,
+                icon: { content: markerContent(stop, stopKey(stop) === selectedKey, index + 1) }, title: stop.name,
               });
-              const entry: MapMarker = { stop, marker };
+              const entry: MapMarker = { stop, marker, number: index + 1 };
               currentMarkers.push(entry);
               entry.listener = sdk.Event.addListener(marker, 'click', () => {
                 if (destroyed || markers !== currentMarkers) return;
@@ -79,9 +92,9 @@ export function createNaverMapsAdapter(sdk: NaverMapsSdk): StopMapAdapter {
           if (destroyed) return;
           const changed = key !== selectedKey;
           selectedKey = key;
-          markers.forEach(({ stop, marker }) => {
+          markers.forEach(({ stop, marker, number }) => {
             const selected = stopKey(stop) === key;
-            marker.setIcon({ content: markerContent(stop, selected) });
+            marker.setIcon({ content: markerContent(stop, selected, number) });
             marker.setZIndex(selected ? 10 : 0);
             if (selected && changed) map.setCenter(new sdk.LatLng(stop.lat, stop.lng));
           });
