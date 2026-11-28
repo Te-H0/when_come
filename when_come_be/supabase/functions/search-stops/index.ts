@@ -38,7 +38,7 @@ async function fetchStationNameByArsId(arsId: string): Promise<string | null> {
   const raw: unknown = await res.json()
   if (!isSeoulBusStationByUidResponse(raw)) return null
 
-  const item = raw.msgBody?.itemList?.[0]
+  const item = raw.msgBody?.itemList?.find(item => item.arsId === arsId)
   return item?.stNm ?? null
 }
 
@@ -50,13 +50,8 @@ async function searchByArsId(arsId: string): Promise<OdsayStation[]> {
   const query = stNm ?? arsId
   const stations = await searchStation(query)
 
-  if (!stNm) return stations  // fallback: 이름 없으면 ODsay 결과 그대로
-
-  // arsId 일치 항목 우선, 없으면 이름 일치 항목 반환
-  const arsMatch = stations.filter((s) => s.arsID === arsId)
-  if (arsMatch.length > 0) return arsMatch
-
-  return stations.filter((s) => s.stationName === stNm)
+  // Same-name stops may serve opposite directions. Only an exact ARS is safe.
+  return stations.filter((station) => station.arsID === arsId)
 }
 
 // ─── 핸들러 ─────────────────────────────────────────────────────────────────
@@ -70,9 +65,10 @@ export async function handler(req: Request): Promise<Response> {
     const q = searchParams.get("q")?.trim()
     if (!q) throw new AppError("q 파라미터가 필요합니다", 400, "STOP_QUERY_REQUIRED" satisfies StopErrorCode)
 
-    // 4~6자리 숫자이면 ARS 번호 검색, 아니면 이름 검색 (버스+지하철 병렬)
-    const isArsId = /^\d{4,6}$/.test(q)
-    const stations = isArsId ? await searchByArsId(q) : await searchStation(q, { includeSubway: true })
+    // Printed Seoul stop numbers use NN-NNN. Preserve leading zeroes.
+    const query = /^\d{2}-\d{3}$/.test(q) ? q.replace("-", "") : q
+    const isArsId = /^\d{4,6}$/.test(query)
+    const stations = isArsId ? await searchByArsId(query) : await searchStation(q, { includeSubway: true })
 
     const data = stations
       .map((s) => {

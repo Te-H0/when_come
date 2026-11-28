@@ -98,7 +98,7 @@ function supabaseClient(authHeader: string) {
   return createClient(
     getSupabaseUrl(),
     getSupabaseAnonKey(),
-    { global: { headers: { Authorization: authHeader } } },
+    { auth: { persistSession: false, autoRefreshToken: false }, global: { headers: { Authorization: authHeader } } },
   )
 }
 
@@ -328,24 +328,7 @@ async function updateFavoriteStop(req: Request, id: string) {
     updatePayload.display_order = body.displayOrder
   }
 
-  if (Object.keys(updatePayload).length > 0) {
-    const { error: updateErr } = await db
-      .from("favorite_stops")
-      .update(updatePayload)
-      .eq("id", id)
-
-    if (updateErr) throw new AppError("즐겨찾기 수정 실패", 500, "FAVORITE_PERSIST_FAILED" satisfies FavoriteErrorCode)
-  }
-
-  // routes 전체 교체 (트랜잭션 에뮬: delete → insert)
   if (body.routes !== undefined) {
-    const { error: delErr } = await db
-      .from("favorite_stop_routes")
-      .delete()
-      .eq("favorite_stop_id", id)
-
-    if (delErr) throw new AppError("노선 삭제 실패", 500, "FAVORITE_ROUTES_DELETE_FAILED" satisfies FavoriteErrorCode)
-
     const existingStopProvider = (existing.provider ?? "seoul") as "seoul" | "gyeonggi" | "odsay_fallback"
     const routePayloads = body.routes.map((r, idx) => ({
       favorite_stop_id: id,
@@ -362,12 +345,25 @@ async function updateFavoriteStop(req: Request, id: string) {
       display_order: idx,
       subway_code: r.subwayCode ?? null,
     }))
+    const { data, error } = await db.rpc("update_favorite_stop_atomic", {
+      p_id: id,
+      p_patch: { ...updatePayload, routes: routePayloads },
+    })
+    if (error?.code === "P0002") {
+      throw new AppError("즐겨찾기를 찾을 수 없습니다", 404, "FAVORITE_NOT_FOUND" satisfies FavoriteErrorCode)
+    }
+    if (error || !data) {
+      throw new AppError("노선 수정 실패", 500, "FAVORITE_ROUTES_PERSIST_FAILED" satisfies FavoriteErrorCode)
+    }
+    return data
+  }
 
-    const { error: insertErr } = await db
-      .from("favorite_stop_routes")
-      .insert(routePayloads)
-
-    if (insertErr) throw new AppError("노선 재저장 실패", 500, "FAVORITE_ROUTES_PERSIST_FAILED" satisfies FavoriteErrorCode)
+  if (Object.keys(updatePayload).length > 0) {
+    const { error: updateErr } = await db
+      .from("favorite_stops")
+      .update(updatePayload)
+      .eq("id", id)
+    if (updateErr) throw new AppError("즐겨찾기 수정 실패", 500, "FAVORITE_PERSIST_FAILED" satisfies FavoriteErrorCode)
   }
 
   const result = await fetchFavoriteStop(db, id)

@@ -497,7 +497,7 @@ supabaseTest("favorite-stops POST subway — 지하철 1호선 즐겨찾기 저�
                 station_name: "개봉",
                 gbis_route_id: null,
                 gbis_sta_order: null,
-                provider: "odsay_fallback",
+                provider: "seoul",
               }],
             })
           },
@@ -539,12 +539,18 @@ supabaseTest("favorite-stops POST subway — 지하철 1호선 즐겨찾기 저�
         }))
         assertEquals(res.status, 201)
         // routes payload에 display_order가 0으로 채워져야 함
-        if (capturedRoutePayload && typeof capturedRoutePayload === "object") {
-          const payload = capturedRoutePayload as Record<string, unknown>
+        assertEquals(Array.isArray(capturedRoutePayload), true)
+        if (Array.isArray(capturedRoutePayload)) {
+          assertEquals(capturedRoutePayload.length, 1)
+          const payload: unknown = capturedRoutePayload[0]
+          if (typeof payload !== "object" || payload === null || !("display_order" in payload) ||
+            !("odsay_route_id" in payload) || !("route_name" in payload) || !("provider" in payload)) {
+            throw new Error("노선 INSERT 배열에 필수 필드가 없습니다")
+          }
           assertEquals(payload.display_order, 0)
           assertEquals(payload.odsay_route_id, "143")
           assertEquals(payload.route_name, "수도권 1호선")
-          assertEquals(payload.provider, "odsay_fallback")
+          assertEquals(payload.provider, "seoul")
         }
       },
     )
@@ -656,40 +662,47 @@ supabaseTest("favorite-stops PATCH — 인증 없으면 401을 반환한다", as
   )
 })
 
-supabaseTest("favorite-stops PATCH — routes 전체 교체가 정상 처리된다", async () => {
-  let deleteRouteCalled = false
-  let favCallCount = 0
+supabaseTest("favorite-stops PATCH — routes와 alias는 단일 RPC로 원자적으로 교체한다", async () => {
+  const calls: string[] = []
+  await withEnv(ENV, () => withMockFetch(async (url, init) => {
+    if (url.includes("/auth/v1/user")) return mockSupabaseAuthSuccess(USER_ID)
+    calls.push(`${init?.method ?? "GET"} ${url}`)
+    if (url.includes("/rpc/update_favorite_stop_atomic")) {
+      const payload = JSON.parse(String(init?.body))
+      assertEquals(payload.p_id, FAV_ID)
+      assertEquals(payload.p_patch.alias, "회사")
+      assertEquals(payload.p_patch.routes[0].route_name, "27")
+      return mockDbSelectFav({ alias: "회사" })
+    }
+    if (url.includes("/rest/v1/favorite_stops")) return mockDbSelectExisting()
+    throw new Error(`Unexpected non-atomic write: ${url}`)
+  }, async () => {
+    const res = await handler(makeReq("PATCH", `/${FAV_ID}`, {
+      body: { alias: " 회사 ", routes: [{ odsayRouteId: "234002", routeName: "27" }] },
+    }))
+    assertEquals(res.status, 200)
+    assertEquals((await res.json()).alias, "회사")
+    assertEquals(calls.filter(call => call.startsWith("POST")).length, 1)
+    assertEquals(calls.some(call => call.startsWith("PATCH") || call.startsWith("DELETE")), false)
+  }))
+})
 
-  await withEnv(ENV, () =>
-    withMockFetch(
-      async (url, init) => {
-        if (url.includes("/auth/v1/user")) return mockSupabaseAuthSuccess(USER_ID)
-        if (url.includes("favorite_stop_routes")) {
-          if (init?.method === "DELETE") {
-            deleteRouteCalled = true
-            return mockDbDeleteRoutes()
-          }
-          return mockDbInsertRoutes()
-        }
-        if (url.includes("/rest/v1/favorite_stops")) {
-          favCallCount++
-          // 마지막 fetchFavoriteStop 호출
-          if (favCallCount === 2) return mockDbSelectFav()
-          return mockDbSelectExisting()
-        }
-        throw new Error(`Unmocked: ${url}`)
-      },
-      async () => {
-        const res = await handler(makeReq("PATCH", `/${FAV_ID}`, {
-          body: {
-            routes: [{ odsayRouteId: "234002", routeName: "27" }],
-          },
-        }))
-        assertEquals(res.status, 200)
-        assertEquals(deleteRouteCalled, true)
-      },
-    )
-  )
+supabaseTest("favorite-stops PATCH — RPC 실패 시 부분 쓰기나 직접 교체를 재시도하지 않는다", async () => {
+  const writes: string[] = []
+  await withEnv(ENV, () => withMockFetch(async (url, init) => {
+    if (url.includes("/auth/v1/user")) return mockSupabaseAuthSuccess(USER_ID)
+    if (init?.method !== "GET" && init?.method !== undefined) writes.push(url)
+    if (url.includes("/rpc/update_favorite_stop_atomic")) return jsonResponse({ code: "23502", message: "not null violation" }, 400)
+    if (url.includes("/rest/v1/favorite_stops")) return mockDbSelectExisting()
+    throw new Error(`Unexpected write: ${url}`)
+  }, async () => {
+    const res = await handler(makeReq("PATCH", `/${FAV_ID}`, {
+      body: { alias: "회사", routes: [{ odsayRouteId: "234002", routeName: "27" }] },
+    }))
+    assertEquals(res.status, 500)
+    assertEquals((await res.json()).error.code, "FAVORITE_ROUTES_PERSIST_FAILED")
+    assertEquals(writes.length, 1)
+  }))
 })
 
 // ─── DELETE /favorite-stops/:id ──────────────────────────────────────────────
@@ -796,52 +809,22 @@ supabaseTest("favorite-stops POST — 다중 노선 저장 시 display_order가 
 // ─── PATCH — routes 교체 시 display_order 재부여 검증 ────────────────────────
 
 supabaseTest("favorite-stops PATCH routes 교체 — display_order가 0,1로 재부여된다", async () => {
-  const capturedRoutePayloads: Array<Record<string, unknown>> = []
-  let favCallCount = 0
-
-  await withEnv(ENV, () =>
-    withMockFetch(
-      async (url, init) => {
-        if (url.includes("/auth/v1/user")) return mockSupabaseAuthSuccess(USER_ID)
-        if (url.includes("favorite_stop_routes")) {
-          if (init?.method === "DELETE") return mockDbDeleteRoutes()
-          if (init?.method === "POST") {
-            try {
-              const parsed = JSON.parse(init.body as string)
-              const items = Array.isArray(parsed) ? parsed : [parsed]
-              capturedRoutePayloads.push(...items)
-            } catch {
-              // ignore
-            }
-            return mockDbInsertRoutes()
-          }
-          return mockDbInsertRoutes()
-        }
-        if (url.includes("/rest/v1/favorite_stops")) {
-          favCallCount++
-          if (favCallCount === 2) return mockDbSelectFav()
-          return mockDbSelectExisting()
-        }
-        throw new Error(`Unmocked: ${url}`)
-      },
-      async () => {
-        await handler(makeReq("PATCH", `/${FAV_ID}`, {
-          body: {
-            routes: [
-              { odsayRouteId: "234010", routeName: "50" },
-              { odsayRouteId: "234011", routeName: "51" },
-            ],
-          },
-        }))
-        if (capturedRoutePayloads.length === 2) {
-          assertEquals(capturedRoutePayloads[0].display_order, 0)
-          assertEquals(capturedRoutePayloads[1].display_order, 1)
-        }
-      },
-    )
-  )
+  await withEnv(ENV, () => withMockFetch(async (url, init) => {
+    if (url.includes("/auth/v1/user")) return mockSupabaseAuthSuccess(USER_ID)
+    if (url.includes("/rpc/update_favorite_stop_atomic")) {
+      const payload = JSON.parse(String(init?.body))
+      assertEquals(payload.p_patch.routes.map((route: { display_order: number }) => route.display_order), [0, 1])
+      return mockDbSelectFav()
+    }
+    if (url.includes("/rest/v1/favorite_stops")) return mockDbSelectExisting()
+    throw new Error(`Unmocked: ${url}`)
+  }, async () => {
+    const res = await handler(makeReq("PATCH", `/${FAV_ID}`, { body: { routes: [
+      { odsayRouteId: "234010", routeName: "50" }, { odsayRouteId: "234011", routeName: "51" },
+    ] } }))
+    assertEquals(res.status, 200)
+  }))
 })
-
 // ─── 지원하지 않는 메서드 ───────────────────────────────────────────────────────
 
 supabaseTest("favorite-stops PUT — 405를 반환한다", async () => {
@@ -952,27 +935,19 @@ supabaseTest("favorite-stops GET — favorite_stop_routes 응답에 subway_code�
 })
 
 supabaseTest("favorite-stops PATCH routes 교체 — subwayCode가 있으면 subway_code로 저장된다", async () => {
-  await withEnv(ENV, () =>
-    withMockFetch(
-      multiMockFetch([
-        { match: "/auth/v1/user", response: () => mockSupabaseAuthSuccess(USER_ID) },
-        { match: "/rest/v1/favorite_stops", response: () => mockDbSelectExisting() },
-        { match: "favorite_stop_routes", response: () => mockDbDeleteRoutes() },
-        { match: "favorite_stop_routes", response: () => mockDbInsertRoutes() },
-        { match: "/rest/v1/favorite_stops", response: () => mockDbSelectFav() },
-      ]),
-      async () => {
-        const res = await handler(makeReq("PATCH", `/${FAV_ID}`, {
-          body: {
-            routes: [{
-              odsayRouteId: "110",
-              routeName: "2호선",
-              subwayCode: "1002",
-            }],
-          },
-        }))
-        assertEquals(res.status, 200)
-      },
-    )
-  )
+  await withEnv(ENV, () => withMockFetch(async (url, init) => {
+    if (url.includes("/auth/v1/user")) return mockSupabaseAuthSuccess(USER_ID)
+    if (url.includes("/rpc/update_favorite_stop_atomic")) {
+      const payload = JSON.parse(String(init?.body))
+      assertEquals(payload.p_patch.routes[0].subway_code, "1002")
+      return mockDbSelectFav()
+    }
+    if (url.includes("/rest/v1/favorite_stops")) return mockDbSelectExisting()
+    throw new Error(`Unmocked: ${url}`)
+  }, async () => {
+    const res = await handler(makeReq("PATCH", `/${FAV_ID}`, { body: {
+      routes: [{ odsayRouteId: "110", routeName: "2호선", subwayCode: "1002" }],
+    } }))
+    assertEquals(res.status, 200)
+  }))
 })

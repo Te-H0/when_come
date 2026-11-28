@@ -388,3 +388,61 @@ Deno.test("search-stops — query가 '역' 한 글자일 때 변형 없이 1회�
     )
   )
 })
+
+Deno.test("search-stops — 01-234는 선행 0을 보존한 ARS 01234로 검색한다", async () => {
+  const queries: string[] = []
+  await withEnv({ ...ENV, SEOUL_BUS_API_KEY: "test-seoul-key" }, () => withMockFetch(async url => {
+    const target = new URL(url)
+    if (target.hostname === "ws.bus.go.kr") {
+      assertEquals(target.searchParams.get("arsId"), "01234")
+      return jsonResponse({ msgBody: { itemList: [{ stNm: "테스트 정류장", arsId: "01234" }] } })
+    }
+    queries.push(target.searchParams.get("stationName") ?? "")
+    return odsayStationsResponse([
+      { stationID: 1, stationName: "테스트 정류장", type: 1, arsID: "01235", x: 127, y: 37 },
+      { stationID: 2, stationName: "테스트 정류장", type: 1, arsID: "01234", x: 127, y: 37 },
+    ])
+  }, async () => {
+    const response = await handler(makeRequest("GET", `${BASE}?q=01-234`))
+    assertEquals(response.status, 200)
+    assertEquals((await response.json()).map((stop: { arsId: string }) => stop.arsId), ["01234"])
+    assertEquals(queries, ["테스트 정류장"])
+  }))
+})
+
+Deno.test("search-stops — 번호 검색은 같은 이름의 반대편 정류장을 대신 반환하지 않는다", async () => {
+  await withEnv({ ...ENV, SEOUL_BUS_API_KEY: "test-seoul-key" }, () => withMockFetch(async url => {
+    if (new URL(url).hostname === "ws.bus.go.kr") {
+      return jsonResponse({ msgBody: { itemList: [{ stNm: "같은 이름", arsId: "17243" }] } })
+    }
+    return odsayStationsResponse([{ stationID: 1, stationName: "같은 이름", type: 1, arsID: "17234", x: 127, y: 37 }])
+  }, async () => {
+    const response = await handler(makeRequest("GET", `${BASE}?q=17243`))
+    assertEquals(response.status, 200)
+    assertEquals(await response.json(), [])
+  }))
+})
+
+Deno.test("search-stops — 서울 조회 실패 시에도 번호가 정확히 일치하는 ODsay 결과만 반환한다", async () => {
+  await withEnv({ ...ENV, SEOUL_BUS_API_KEY: "test-seoul-key" }, () => withMockFetch(async url => {
+    if (new URL(url).hostname === "ws.bus.go.kr") return new Response("", { status: 500 })
+    assertEquals(new URL(url).searchParams.get("stationName"), "17243")
+    return odsayStationsResponse([
+      { stationID: 1, stationName: "17243 근처", type: 1, arsID: "17234", x: 127, y: 37 },
+      { stationID: 2, stationName: "일치", type: 1, arsID: "17243", x: 127, y: 37 },
+    ])
+  }, async () => {
+    const response = await handler(makeRequest("GET", `${BASE}?q=17243`))
+    assertEquals((await response.json()).map((stop: { id: string }) => stop.id), ["2"])
+  }))
+})
+
+Deno.test("search-stops — 일반 이름의 하이픈은 숫자 정규화로 제거하지 않는다", async () => {
+  await withEnv(ENV, () => withMockFetch(async url => {
+    assertEquals(new URL(url).searchParams.get("stationName"), "가-나")
+    return odsayEmpty()
+  }, async () => {
+    const response = await handler(makeRequest("GET", `${BASE}?q=${encodeURIComponent('가-나')}`))
+    assertEquals(response.status, 200)
+  }))
+})

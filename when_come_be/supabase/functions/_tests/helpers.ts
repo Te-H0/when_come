@@ -27,14 +27,14 @@ export async function withMockFetch(
 
 /** 패턴 기반 멀티 fetch 목 */
 export function multiMockFetch(
-  routes: Array<{ match: string | RegExp; response: () => Response }>,
+  routes: Array<{ match: string | RegExp; response: (url: string, init?: RequestInit) => Response }>,
 ): FetchHandler {
-  return async (url: string) => {
+  return async (url: string, init?: RequestInit) => {
     for (const route of routes) {
       const matched = typeof route.match === "string"
         ? url.includes(route.match)
         : route.match.test(url)
-      if (matched) return route.response()
+      if (matched) return route.response(url, init)
     }
     throw new Error(`Unmocked fetch URL: ${url}`)
   }
