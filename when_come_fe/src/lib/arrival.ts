@@ -45,7 +45,7 @@ function dedupeSubwayItems(items: ApiSubwayArrivalItem[]): ApiSubwayArrivalItem[
 }
 
 // T19: 지하철 도착 items에서 호선 + 방향으로 필터링
-// 매칭 0건 시 호선만 일치하는 전체로 fallback (legacy 호환)
+// 명시된 상하행은 유지하며, 헤드사인만 저장한 legacy 경로는 호선 fallback 유지.
 function matchSubwayItems(
   items: ApiSubwayArrivalItem[],
   line: string,
@@ -70,7 +70,9 @@ function matchSubwayItems(
     return okUpdn && okHead
   })
 
-  // 매칭 0건 → 호선 일치 전체로 fallback
+  if (direction.updn) {
+    return filtered.length > 0 ? filtered : sameLine.filter(item => mapsUpdnLineToCode(item.updnLine) === direction.updn)
+  }
   return filtered.length > 0 ? filtered : sameLine
 }
 

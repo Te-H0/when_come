@@ -302,7 +302,11 @@ function matchSubwayItems(
     const okHead = !direction.headsign ? true : i.direction.startsWith(direction.headsign)
     return okUpdn && okHead
   })
-  // 매칭 0건 → 호선 일치 전체로 fallback
+  // 명시한 상하행은 유지. 헤드사인이 달라도 같은 방향 안에서만 fallback.
+  if (direction.updn) {
+    return filtered.length > 0 ? filtered : sameLine.filter(i => mapsUpdnLineToCode(i.updnLine) === direction.updn)
+  }
+  // 상하행 없이 헤드사인만 저장한 legacy 경로는 호선 fallback 유지.
   return filtered.length > 0 ? filtered : sameLine
 }
 ```
@@ -324,7 +328,7 @@ function matchSubwayItems(
 )}
 ```
 
-매칭 결과 0건이고 fallback으로 동작하는 경우 카드 헤더에 작은 inline 안내:
+2026-11-28 보완. 방향 미지정 경로는 Home에서 상행·하행 도착을 별도 섹션으로 표시한다. 아래는 초기 설계의 안내 예시다.
 ```tsx
 {!stop.directionUpdn && !stop.directionHeadsign && stop.type === 'subway' && (
   <div className="text-[11px] text-[#9CA3AF]">
@@ -340,7 +344,7 @@ function matchSubwayItems(
 | 항목 | 처리 |
 |------|------|
 | 기존 BE 호출 (구 클라이언트) | 신규 필드는 옵셔널이라 무시됨 — OK |
-| 기존 저장 경로 (방향 NULL) | FE 매칭 fallback → 호선 일치 전체 표시 + 안내 메시지 |
+| 기존 저장 경로 (방향 NULL) | 호선 일치 전체를 상행·하행별로 분리 표시 |
 | 신규 BE + 구 FE | GET 응답의 신규 필드는 구 FE에서 무시됨 — OK |
 | 구 BE + 신규 FE (이론상) | 신규 필드 없음 → FE는 모두 `undefined`로 처리, fallback 동작 — OK |
 

@@ -12,14 +12,17 @@ export async function isPersonalSplashUser(userId: string | null): Promise<boole
   return PERSONAL_SPLASH_USER_HASHES.includes(fingerprint);
 }
 
-export async function loadPersonalSplashPhoto(): Promise<string | null> {
-  if (!await isPersonalSplashUser(await getCurrentUserId())) return null;
+export async function loadPersonalSplashImage(): Promise<HTMLImageElement> {
   const { default: photo } = await import('../assets/personal-startup.jpg');
-  await new Promise<void>((resolve, reject) => {
+  return new Promise<HTMLImageElement>((resolve, reject) => {
     const image = new Image();
-    image.onload = () => resolve();
+    image.onload = () => resolve(image);
     image.onerror = () => reject(new Error('Startup photo unavailable'));
     image.src = photo;
   });
-  return photo;
+}
+
+export async function loadPersonalSplashPhoto(): Promise<string | null> {
+  if (!await isPersonalSplashUser(await getCurrentUserId())) return null;
+  return (await loadPersonalSplashImage()).src;
 }

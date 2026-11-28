@@ -10,6 +10,7 @@ import PageShell from '@/components/PageShell'
 import PageHeader from '@/components/PageHeader'
 import UnifiedStopPicker from '@/features/stop-picker/UnifiedStopPicker'
 import type { PickerPayload } from '@/features/stop-picker/UnifiedStopPicker'
+import type { SubwayPickerDirection } from '@/features/stop-picker/SubwayDirectionPicker'
 import { getStopBuses, createFavoriteStop, listFavoriteStops, updateFavoriteStop } from '@/lib/api'
 import { getJwt } from '@/lib/supabase'
 import { getBusTypeByOdsay, seoulBisTypeToOdsayBusType } from '@/utils/transitColors'
@@ -167,7 +168,7 @@ function BusRouteSelectStep({
 
 interface SubwayConfirmStepProps {
   stop: ApiStop
-  direction: { updn: null; nextStop: null }
+  direction: SubwayPickerDirection
   alias: string
   onAliasChange: (alias: string) => void
   onSave: () => void
@@ -176,7 +177,7 @@ interface SubwayConfirmStepProps {
 
 function SubwayConfirmStep({
   stop,
-  // direction은 현재 표시에 미사용 (옵션 A: 양방향 표시)
+  direction,
   alias,
   onAliasChange,
   onSave,
@@ -189,7 +190,7 @@ function SubwayConfirmStep({
         <div className="text-section font-semibold text-text-primary">{formatStationName(stop.name)}</div>
         <div className="flex items-center gap-2 mt-1 flex-wrap">
           <span className="text-caption text-text-secondary">{stop.laneName ?? '지하철역'}</span>
-          <span className="text-caption text-text-secondary">이 호선의 양방향 도착 정보가 모두 표시돼요</span>
+          <span className="text-caption text-text-secondary">{direction.nextStop ? `${direction.nextStop} 방면` : '양방향 도착 정보'}</span>
         </div>
       </div>
 
@@ -231,7 +232,7 @@ function SubwayConfirmStep({
 type PageStep =
   | { kind: 'picking' }
   | { kind: 'bus-routes'; stop: ApiStop; busLines: ApiStopBus[]; isLoadingLines: boolean }
-  | { kind: 'subway-confirm'; stop: ApiStop; direction: { updn: null; nextStop: null } }
+  | { kind: 'subway-confirm'; stop: ApiStop; direction: SubwayPickerDirection }
 
 interface FavoriteFormProps {
   favorite?: ApiFavoriteStop

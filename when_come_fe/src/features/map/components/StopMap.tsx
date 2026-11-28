@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { createNaverMapsAdapter } from '../services/naverMapsAdapter';
+import { BusFront, ChevronRight, TrainFront } from 'lucide-react';
+import { getSubwayColor, normalizeSubwayLineName } from '@/utils/transitColors';
+import { createNaverMapsAdapter, MAP_NUMBER_BADGE, mapNumberColors } from '../services/naverMapsAdapter';
 import { getMapsLoaderAttempt, getMapsLoaderErrorReason, getMapsLoaderState, loadNaverMaps, MapsLoadError, retryNaverMaps, subscribeMapsLoader } from '../services/naverMapsLoader';
 import { isMappableStop, stopKey } from '../types/map';
 import type { StopMapAdapter, StopMapView } from '../services/naverMapsAdapter';
@@ -9,13 +11,34 @@ import type { MapCoordinates, StopSummary } from '../types/map';
 const DEFAULT_CENTER: MapCoordinates = { lat: 37.5666, lng: 126.9784 };
 type MapFailure = MapsLoadErrorReason | 'adapter';
 
-export function mapResultDetails(stop: StopSummary, itemLabel: '정류장' | '장소'): string {
-  const details = itemLabel === '정류장'
-    ? [stop.type === 'subway' ? stop.laneName || '지하철' : `버스 · ${stop.arsId || '정류장 번호 없음'}`]
-    : [];
-  if (stop.directionLabel) details.push(stop.directionLabel);
-  if (!isMappableStop(stop)) details.push('위치 정보 없음');
-  return details.join(' · ');
+interface MapResultDetailsProps {
+  stop: StopSummary;
+  itemLabel: '정류장' | '장소';
+}
+
+export function MapResultDetails({ stop, itemLabel }: MapResultDetailsProps) {
+  const laneName = normalizeSubwayLineName(stop.laneName ?? '');
+  const line = getSubwayColor(laneName);
+  const direction = [stop.directionLabel, !isMappableStop(stop) && '위치 정보 없음'].filter(Boolean).join(' · ');
+  if (itemLabel === '장소' && !direction) return null;
+
+  return (
+    <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 break-words text-label">
+      {itemLabel === '정류장' && (stop.type === 'subway' ? (
+        <span className="inline-flex items-center gap-1 rounded-chip border-l-2 px-1.5 py-0.5 text-text-primary"
+          style={{ backgroundColor: line.bgColor, borderLeftColor: line.color }}>
+          <TrainFront aria-hidden="true" className="size-3.5 shrink-0" />
+          {laneName || '지하철'}
+        </span>
+      ) : (
+        <span className="inline-flex items-center gap-1">
+          <BusFront aria-hidden="true" className="size-3.5 shrink-0" />
+          버스 · {stop.arsId || '정류장 번호 없음'}
+        </span>
+      ))}
+      {direction && <span>{direction}</span>}
+    </span>
+  );
 }
 
 interface StopMapProps {
@@ -42,6 +65,7 @@ export function StopMap({
   initialCenter = DEFAULT_CENTER, resultsKey = undefined, adapter = undefined,
 }: StopMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const overlapPanelRef = useRef<HTMLDivElement>(null);
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
   const lastFitRef = useRef<{ view: StopMapView; key: string }>();
@@ -55,6 +79,17 @@ export function StopMap({
   const loaderState = useSyncExternalStore(subscribeMapsLoader, getMapsLoaderState, () => 'idle');
   const validStops = stops.filter(isMappableStop);
   const resultIdentity = resultsKey ?? validStops.map(stop => `${stopKey(stop)}:${stop.lat}:${stop.lng}`).join('|');
+  const overlappingStops = validStops.filter(stop => overlapKeys.includes(stopKey(stop)));
+
+  useEffect(() => {
+    const panel = overlapPanelRef.current;
+    if (!panel) return;
+    const frame = requestAnimationFrame(() => {
+      panel.scrollIntoView?.({ block: 'center' });
+      panel.querySelector('button')?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [overlapKeys, overlappingStops.length]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -91,7 +126,7 @@ export function StopMap({
       if (width <= 0 || height <= 0) return;
       try {
         if (!currentView) {
-          currentView = resolvedAdapter.create(container, firstCenterRef.current);
+          currentView = resolvedAdapter.create(container, firstCenterRef.current, itemLabel);
           setView(currentView);
         } else currentView.resize();
       } catch {
@@ -119,7 +154,7 @@ export function StopMap({
       dispose();
       setView(null);
     };
-  }, [enabled, adapter, attempt, loaderAttempt]);
+  }, [enabled, adapter, attempt, loaderAttempt, itemLabel]);
 
   useEffect(() => {
     if (!adapter && loaderState === 'error' && enabled) {
@@ -172,38 +207,54 @@ export function StopMap({
     setOverlapKeys([]);
     onSelect(key);
   }
-  const overlappingStops = validStops.filter(stop => overlapKeys.includes(stopKey(stop)));
+  const showMarkerNumbers = enabled && view !== null && failure === null;
+  const markerNumbers = new Map(validStops.map((stop, index) => [stopKey(stop), index + 1]));
+
+  function renderResult(stop: StopSummary, isOverlapChoice = false) {
+    const key = stopKey(stop);
+    const selected = key === selectedStopKey;
+    const markerNumber = showMarkerNumbers && !isOverlapChoice ? markerNumbers.get(key) : undefined;
+    return (
+      <li key={key}>
+        <button type="button" aria-pressed={selected} onClick={() => handleSelect(key)}
+          className="flex min-h-12 w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-surface-muted aria-pressed:bg-surface-info-soft">
+          {markerNumber !== undefined && <span className={MAP_NUMBER_BADGE} style={mapNumberColors(stop, itemLabel)}>{markerNumber}</span>}
+          <span className="min-w-0 flex-1">
+            <span className="block break-words text-card-title">{stop.name}{selected && ' · 선택됨'}</span>
+            <MapResultDetails stop={stop} itemLabel={itemLabel} />
+            {isOverlapChoice && !stop.laneName && !stop.arsId && !stop.directionLabel && (
+              <span className="block text-label">{stop.id}</span>
+            )}
+          </span>
+          <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-text-secondary" />
+        </button>
+      </li>
+    );
+  }
 
   return (
-    <section aria-label={`${itemLabel} 지도와 목록`} className={expanded ? 'flex h-full flex-col gap-3' : 'space-y-3'}>
-      {enabled && <div ref={containerRef} hidden={failure !== null} role="region" aria-label={`${itemLabel} 위치 지도`} className={`${expanded ? 'min-h-48 flex-1' : 'h-72'} w-full rounded-card border border-border-subtle bg-surface-muted`} />}
-      {enabled && !failure && !view && <p role="status" className="text-body text-text-secondary">지도를 불러오는 중이에요.</p>}
-      {enabled && failure && <div role="status" {...(import.meta.env.DEV && { 'data-map-failure': failure })} className="rounded-card border border-border-subtle bg-surface-card p-4">
+    <section aria-label={`${itemLabel} 지도와 목록`}
+      className={expanded ? 'flex h-full flex-col gap-3' : 'overflow-hidden rounded-card border border-border-default bg-surface-card'}>
+      {enabled && <div ref={containerRef} hidden={failure !== null} role="region" aria-label={`${itemLabel} 위치 지도`} className={`${expanded ? 'min-h-48 flex-1 rounded-card border border-border-subtle' : 'h-60'} w-full bg-surface-muted`} />}
+      {enabled && !failure && !view && <p role="status" className="px-3 py-2 text-body text-text-secondary">지도를 불러오는 중이에요.</p>}
+      {enabled && failure && <div role="status" {...(import.meta.env.DEV && { 'data-map-failure': failure })} className="border-b border-border-subtle bg-surface-card p-4">
         <p className="text-body text-text-secondary">지도를 불러오지 못했어요. 목록에서 선택할 수 있어요.</p>
         <button type="button" onClick={handleRetry} className="min-h-12 rounded-control px-4 text-button text-text-primary">지도 다시 시도</button>
       </div>}
-      {overlappingStops.length > 1 && <div className="rounded-card border border-border-default bg-surface-card p-4">
-        <p role="status" className="text-body text-text-primary">같은 위치의 {itemLabel}이에요. {itemLabel} 정보를 확인해 주세요.</p>
-        <ul aria-label={`같은 위치 ${itemLabel}`}>
-          {overlappingStops.map(stop => <li key={stopKey(stop)}>
-            <button type="button" onClick={() => handleSelect(stopKey(stop))} className="min-h-12 w-full rounded-control p-3 text-left text-button text-text-primary">{stop.name} · {stop.laneName || stop.arsId || stop.directionLabel || stop.id}</button>
-          </li>)}
+      {overlappingStops.length > 1 && <div ref={overlapPanelRef} className="border-y border-border-default bg-surface-card">
+        <p role="status" className="bg-surface-input px-3 py-2 text-label">같은 위치의 {itemLabel}</p>
+        <ul aria-label={`같은 위치 ${itemLabel}`} className="divide-y divide-border-subtle">
+          {overlappingStops.map(stop => renderResult(stop, true))}
         </ul>
       </div>}
-      {showList && <ul aria-label={listLabel} className="space-y-3">
-        {stops.map(stop => {
-          const key = stopKey(stop);
-          const selected = key === selectedStopKey;
-          const markerNumber = validStops.findIndex(item => stopKey(item) === key) + 1;
-          return <li key={key}>
-            <button type="button" aria-pressed={selected}
-              onClick={() => handleSelect(key)} className="min-h-12 w-full rounded-control border border-border-default bg-surface-card p-4 text-left text-body text-text-primary">
-              <span className="block text-card-title">{markerNumber > 0 && <span aria-hidden="true" className="mr-2 inline-flex size-6 items-center justify-center rounded-pill bg-surface-muted text-caption text-text-secondary">{markerNumber}</span>}{stop.name}{selected && ' · 선택됨'}</span>
-              <span className="block break-words text-label text-text-secondary">{mapResultDetails(stop, itemLabel)}</span>
-            </button>
-          </li>;
-        })}
-      </ul>}
+      {showList && (
+        <>
+          {showMarkerNumbers && <p className="border-y border-border-subtle bg-surface-input px-3 py-2 text-label">지도 번호로 찾기</p>}
+          <ul aria-label={listLabel} className="divide-y divide-border-subtle">
+            {stops.map(stop => renderResult(stop))}
+          </ul>
+        </>
+      )}
     </section>
   );
 }

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useIsFetching } from '@tanstack/react-query';
+import { getCurrentUserId, subscribeCurrentUserId } from '@/lib/supabase';
 import { loadPersonalSplashPhoto } from '../services/personalSplash';
+import { watchPersonalStartupImages } from '../services/iosStartupImages';
 import type { ReactNode } from 'react';
 
 interface PersonalSplashProps {
@@ -17,13 +19,34 @@ export function PersonalSplash({ children, loadPhoto = loadPersonalSplashPhoto }
   const closed = useRef(false);
   const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
+  useEffect(watchPersonalStartupImages, []);
+
   useEffect(() => {
     let active = true;
+    let currentUserId: string | null | undefined;
     const deadline = window.setTimeout(() => {
       closed.current = true;
       setPhase(current => current === 'visible' || current === 'entering' ? 'leaving' : 'done');
     }, 8000);
-    void loadPhoto().then(source => {
+    function hideForAccountChange() {
+      closed.current = true;
+      window.clearTimeout(deadline);
+      setPhoto(null);
+      setPhase('done');
+    }
+    const unsubscribe = subscribeCurrentUserId(userId => {
+      if (!active) return;
+      if (currentUserId === undefined) { currentUserId = userId; return; }
+      if (userId !== currentUserId) hideForAccountChange();
+    });
+    void getCurrentUserId().then(async userId => {
+      if (!active || closed.current) return;
+      if (currentUserId !== undefined && currentUserId !== userId) {
+        hideForAccountChange();
+        return;
+      }
+      currentUserId = userId;
+      const source = await loadPhoto();
       if (!active || closed.current) return;
       if (!source) { closed.current = true; setPhase('done'); return; }
       setPhoto(source);
@@ -32,12 +55,12 @@ export function PersonalSplash({ children, loadPhoto = loadPersonalSplashPhoto }
     }).catch(() => {
       if (active && !closed.current) { closed.current = true; setPhase('done'); }
     });
-    return () => { active = false; window.clearTimeout(deadline); };
+    return () => { active = false; unsubscribe(); window.clearTimeout(deadline); };
   }, [loadPhoto]);
 
   useEffect(() => {
     if (phase !== 'entering') return;
-    const frame = requestAnimationFrame(() => setPhase('visible'));
+    const frame = requestAnimationFrame(() => { if (!closed.current) setPhase('visible'); });
     return () => cancelAnimationFrame(frame);
   }, [phase]);
 

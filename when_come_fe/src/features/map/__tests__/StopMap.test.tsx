@@ -32,6 +32,8 @@ describe('StopMap 선택과 수명주기', () => {
     await userEvent.click(screen.getByRole('button', { name: /건너편/ }));
     expect(onSelect).toHaveBeenCalledWith('bus:three');
     expect(screen.queryByRole('region', { name: '정류장 위치 지도' })).toBeNull();
+    expect(screen.queryByText('지도 번호로 찾기')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^3 / })).toBeNull();
     expect(document.querySelector('script[data-when-come-maps]')).toBeNull();
   });
 
@@ -89,6 +91,7 @@ describe('StopMap 선택과 수명주기', () => {
     act(() => fake.clicks.get(fake.markers[0])?.());
     expect(onSelect).not.toHaveBeenCalled();
     const choices = screen.getByRole('list', { name: '같은 위치 정류장' });
+    await waitFor(() => expect(within(choices).getAllByRole('button')[0]).toHaveFocus());
     await userEvent.click(within(choices).getByRole('button', { name: /4호선/ }));
     expect(onSelect).toHaveBeenCalledWith('subway:two');
     expect(screen.queryByRole('list', { name: '같은 위치 정류장' })).toBeNull();
@@ -134,13 +137,29 @@ describe('StopMap 선택과 수명주기', () => {
     expect(destroy).toHaveBeenCalledOnce();
   });
 
-  it('좌표 없는 발견 결과는 목록에서 유지하고 SDK 마커에서만 제외한다', async () => {
+  it('위치 없는 후보를 번호에서 제외하고 실제 핀과 목록에 같은 번호·호선 색을 표시한다', async () => {
     const fake = createFakeSdk();
     const onSelect = vi.fn();
-    render(<StopMap enabled adapter={createNaverMapsAdapter(fake.sdk)} stops={[...stops, { ...stops[0], id: 'missing', name: '위치 미확인', lat: null, lng: null }]} selectedStopKey={null} onSelect={onSelect} />);
+    const missingStop = { ...stops[0], id: 'missing', name: '위치 미확인', lat: null, lng: null };
+    const subwayStop = { ...stops[0], laneName: '수도권 2호선' };
+    render(<StopMap enabled adapter={createNaverMapsAdapter(fake.sdk)} stops={[missingStop, subwayStop, ...stops.slice(1)]} selectedStopKey={null} onSelect={onSelect} />);
     await waitFor(() => expect(fake.markers).toHaveLength(3));
+    expect(screen.getByText('지도 번호로 찾기')).toBeVisible();
+    const subwayRow = screen.getByRole('button', { name: /^1 .*2호선/ });
+    const pinBadge = fake.markers[0].options.icon.content.querySelector('span');
+    expect(pinBadge).toHaveTextContent('1');
+    expect(pinBadge).toHaveStyle({ borderColor: '#00A84D' });
+    expect(within(subwayRow).getByText('1')).toHaveStyle({ borderColor: '#00A84D' });
     await userEvent.click(screen.getByRole('button', { name: /위치 미확인.*위치 정보 없음/ }));
     expect(onSelect).toHaveBeenCalledWith('subway:missing');
+  });
+
+  it('장소에는 번호만 표시하고 버스 정류장 정보는 붙이지 않는다', async () => {
+    const fake = createFakeSdk();
+    render(<StopMap enabled itemLabel="장소" adapter={createNaverMapsAdapter(fake.sdk)} stops={[stops[2]]} selectedStopKey={null} onSelect={vi.fn()} />);
+    await waitFor(() => expect(fake.markers).toHaveLength(1));
+    expect(screen.getByRole('button', { name: `1 ${stops[2].name}` })).toBeVisible();
+    expect(screen.queryByText(/버스 ·/)).toBeNull();
   });
 
   it('로딩 중 닫히면 늦은 SDK load가 지도를 만들지 않는다', async () => {

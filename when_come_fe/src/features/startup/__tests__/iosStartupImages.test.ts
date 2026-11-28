@@ -1,0 +1,100 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { clearPersonalStartupImages, installPersonalStartupImages, renderPersonalStartupImage, watchPersonalStartupImages } from '../services/iosStartupImages';
+
+const mocks = vi.hoisted(() => {
+  const listeners: Array<(userId: string | null) => void> = [];
+  return { listeners, getCurrentUserId: vi.fn(), loadImage: vi.fn(), unsubscribe: vi.fn() };
+});
+
+vi.mock('@/lib/supabase', () => ({
+  getCurrentUserId: mocks.getCurrentUserId,
+  subscribeCurrentUserId: (listener: (userId: string | null) => void) => {
+    mocks.listeners.push(listener);
+    return mocks.unsubscribe;
+  },
+}));
+vi.mock('../services/personalSplash', () => ({
+  isPersonalSplashUser: async (userId: string | null) => userId === 'target-user',
+  loadPersonalSplashImage: mocks.loadImage,
+}));
+
+function loadedImage(): HTMLImageElement {
+  const image = document.createElement('img');
+  Object.defineProperties(image, { naturalWidth: { value: 747 }, naturalHeight: { value: 1101 } });
+  return image;
+}
+
+function drawingContext() {
+  return {
+    scale: vi.fn(), fillStyle: '', fillRect: vi.fn(), save: vi.fn(), beginPath: vi.fn(),
+    roundRect: vi.fn(), clip: vi.fn(), drawImage: vi.fn(), restore: vi.fn(),
+    font: '', textAlign: 'center', textBaseline: 'middle', fillText: vi.fn(),
+  } satisfies Pick<CanvasRenderingContext2D,
+    'scale' | 'fillStyle' | 'fillRect' | 'save' | 'beginPath' | 'roundRect' | 'clip' |
+    'drawImage' | 'restore' | 'font' | 'textAlign' | 'textBaseline' | 'fillText'>;
+}
+
+beforeEach(() => {
+  mocks.listeners.length = 0;
+  vi.clearAllMocks();
+  mocks.getCurrentUserId.mockResolvedValue('target-user');
+  mocks.loadImage.mockResolvedValue(loadedImage());
+});
+afterEach(() => {
+  clearPersonalStartupImages();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+it('현재 기기 해상도에 맞춰 사진 비율·여백·응원 문구를 PNG로 렌더링한다', () => {
+  const context = drawingContext();
+  const canvas = { width: 0, height: 0, getContext: () => context, toDataURL: vi.fn(() => 'data:image/png;base64,preview') };
+  const image = loadedImage();
+  expect(renderPersonalStartupImage(image, { width: 393, height: 852, pixelRatio: 3 }, canvas)).toBe('data:image/png;base64,preview');
+  expect(canvas.width).toBe(1179);
+  expect(canvas.height).toBe(2556);
+  expect(context.scale).toHaveBeenCalledWith(3, 3);
+  const [, left, top, width, height] = context.drawImage.mock.calls[0];
+  expect(left).toBeGreaterThan(0);
+  expect(top).toBeGreaterThan(0);
+  expect(width / height).toBeCloseTo(747 / 1101);
+  expect(context.fillText).toHaveBeenCalledWith('지우 화이팅', 196.5, expect.any(Number));
+});
+
+it('Apple 기기에서만 세로·가로 시작 이미지 링크를 등록하고 실패하면 모두 제거한다', () => {
+  vi.stubGlobal('navigator', { standalone: true });
+  vi.stubGlobal('screen', { width: 393, height: 852 });
+  vi.stubGlobal('devicePixelRatio', 3);
+  const context = drawingContext();
+  const canvas = { width: 0, height: 0, getContext: () => context, toDataURL: vi.fn(() => 'data:image/png;base64,preview') };
+  installPersonalStartupImages(loadedImage(), () => canvas);
+  const links = document.querySelectorAll<HTMLLinkElement>('link[data-personal-startup-image]');
+  expect(links).toHaveLength(2);
+  expect(links[0].rel).toBe('apple-touch-startup-image');
+  expect(links[0].media).toContain('(orientation: portrait)');
+  expect(links[1].media).toContain('(orientation: landscape)');
+  expect(links[0].media).toContain('(device-width: 393px)');
+
+  canvas.toDataURL.mockImplementation(() => { throw new Error('unavailable'); });
+  installPersonalStartupImages(loadedImage(), () => canvas);
+  expect(document.querySelectorAll('link[data-personal-startup-image]')).toHaveLength(0);
+});
+
+it('계정이 바뀌면 링크를 즉시 제거하고 늦게 준비된 이전 사진도 등록하지 않는다', async () => {
+  vi.stubGlobal('navigator', { standalone: true });
+  let resolveImage: ((image: HTMLImageElement) => void) | undefined;
+  mocks.loadImage.mockImplementation(() => new Promise<HTMLImageElement>(resolve => { resolveImage = resolve; }));
+  const stop = watchPersonalStartupImages();
+  await vi.waitFor(() => expect(mocks.loadImage).toHaveBeenCalledOnce());
+  const old = document.createElement('link');
+  old.dataset.personalStartupImage = 'true';
+  document.head.append(old);
+  mocks.listeners[0]('other-user');
+  expect(document.querySelectorAll('link[data-personal-startup-image]')).toHaveLength(0);
+  resolveImage?.(loadedImage());
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(document.querySelectorAll('link[data-personal-startup-image]')).toHaveLength(0);
+  stop();
+  expect(mocks.unsubscribe).toHaveBeenCalledOnce();
+});
