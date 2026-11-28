@@ -545,7 +545,7 @@ export default function SetupRoute() {
               className="flex min-h-11 w-full items-center justify-between rounded-control border border-border-subtle px-3 text-left text-label text-text-secondary"
               onClick={() => setShowManualPlaces(value => !value)}
             >
-              출발지·도착지 (선택)
+              경로 설명 (선택)
               {showManualPlaces ? <ChevronUp aria-hidden="true" className="h-4 w-4" /> : <ChevronDown aria-hidden="true" className="h-4 w-4" />}
             </button>
           )}

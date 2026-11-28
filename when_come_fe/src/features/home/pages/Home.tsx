@@ -44,6 +44,7 @@ import { safeStorage } from "@/lib/safeStorage";
 import { usePageVisibility } from "@/lib/usePageVisibility";
 import { ArrivalText, splitArrival } from "@/utils/arrivalDisplay";
 import { SELECTED_ROUTE_KEY } from "@/features/route/selectedRouteStorage";
+import { BidirectionalSubwayArrivals } from "../components/BidirectionalSubwayArrivals";
 
 /**
  * 에러 코드 → inline 안내 메시지.
@@ -804,6 +805,10 @@ export default function Home() {
                                 const { time: arrivalTimeOnly, stops: stopsBefore } = splitArrival(arrivalText)
                                 const { time: arrivalTimeOnly2, stops: stopsBefore2 } = splitArrival(arrivalText2)
 
+                                if (isSubway && !seg.stop.directionUpdn && !seg.stop.directionHeadsign) {
+                                  return <BidirectionalSubwayArrivals key={line} stop={seg.stop} line={line} arrival={segArrivalData} isLoading={isArrivalLoading} elapsedSec={elapsedSec} />;
+                                }
+
                                 if (isGrouped) {
                                   // isGrouped === true: 세로 2단 레이아웃
                                   return (
@@ -1266,6 +1271,10 @@ export default function Home() {
 
                                 const { time: arrivalTimeOnly, stops: stopsBefore } = splitArrival(arrivalText)
                                 const { time: arrivalTimeOnly2, stops: stopsBefore2 } = splitArrival(arrivalText2)
+
+                                if (isSubway && !seg.stop.directionUpdn && !seg.stop.directionHeadsign) {
+                                  return <BidirectionalSubwayArrivals key={line} stop={seg.stop} line={line} arrival={segArrivalData} isLoading={isArrivalLoading} elapsedSec={elapsedSec} />;
+                                }
 
                                 if (isGrouped) {
                                   return (

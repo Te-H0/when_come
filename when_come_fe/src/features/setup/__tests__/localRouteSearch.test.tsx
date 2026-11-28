@@ -96,7 +96,7 @@ describe('운영 장소 선택', () => {
 describe('수동 정류장 선택', () => {
   it('20개 이후 정류장도 재검색 없이 더 보고 선택하며 새 검색은 처음부터 표시한다', async () => {
     const stopSearch = vi.fn();
-    const stops = Array.from({ length: 25 }, (_, index) => ({ ...DESTINATION, id: String(index + 1), name: `정류장 ${index + 1}` }));
+    const stops = Array.from({ length: 25 }, (_, index) => ({ ...DESTINATION, type: 'bus', id: String(index + 1), name: `정류장 ${index + 1}` }));
     server.use(http.get(`${API}/search-stops`, () => {
       stopSearch();
       return HttpResponse.json(stops);
@@ -122,13 +122,14 @@ describe('수동 정류장 선택', () => {
     expect(stopSearch).toHaveBeenCalledTimes(2);
   });
 
-  it('후보를 확인하면 기존 선택 데이터로 완료하고 검색 목록을 접는다', async () => {
+  it('전철은 역 확정 뒤 양방향을 직접 골라 완료한다', async () => {
     const stopSearch = vi.fn();
     server.use(http.get(`${API}/search-stops`, () => {
       stopSearch();
       return HttpResponse.json([ORIGIN, DESTINATION]);
     }));
     const { default: UnifiedStopPicker } = await import('@/features/stop-picker/UnifiedStopPicker');
+    server.use(http.get(`${API}/subway-station-directions`, () => HttpResponse.json({ stationName: '뚝섬', lineName: null, subwayCode: null, directions: [] })));
     const onComplete = vi.fn();
     const user = userEvent.setup();
     render(<UnifiedStopPicker onComplete={onComplete} />);
@@ -141,9 +142,18 @@ describe('수동 정류장 선택', () => {
     expect(confirm).toHaveFocus();
     await user.click(confirm);
 
+    expect(onComplete).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: '다른 역 선택' }));
+    const restoredList = screen.getByRole('list', { name: '지도 정류장 목록' });
+    expect(within(restoredList).getAllByRole('button')).toHaveLength(2);
+    expect(stopSearch).toHaveBeenCalledOnce();
+    await waitFor(() => expect(screen.getByRole('searchbox', { name: '정류장/역 검색' })).toHaveFocus());
+    await user.click(within(restoredList).getByRole('button', { name: /뚝섬/ }));
+    await user.click(screen.getByRole('button', { name: '이 정류장 선택' }));
+    await user.click(await screen.findByRole('button', { name: '양방향으로 보기' }));
     expect(onComplete).toHaveBeenCalledWith({ type: 'subway', stop: { ...DESTINATION, arsId: null, subwayCode: null }, direction: { updn: null, nextStop: null } });
     expect(screen.queryByRole('list')).not.toBeInTheDocument();
-    expect(input).toHaveValue('');
+    expect(screen.getByRole('searchbox', { name: '정류장/역 검색' })).toHaveValue('');
     expect(stopSearch).toHaveBeenCalledOnce();
   });
 });

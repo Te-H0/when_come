@@ -42,8 +42,11 @@ src/
 │   │   └── pages/RouteManagement.tsx
 │   ├── favorites/
 │   │   └── pages/Favorites.tsx   ← 즐겨찾기 탭 (Stage B에서 본격 구현)
-│   └── stop-picker/
-│       └── UnifiedStopPicker.tsx ← 검색+호선+방향 multi-step 정류장 선택 UI
+│   ├── stop-picker/
+│   │   ├── UnifiedStopPicker.tsx ← 검색·호선 선택 후 지하철 방향 단계 연결
+│   │   └── SubwayDirectionPicker.tsx ← 기존 방향 API 조회·직접 선택·명시적 양방향
+│   └── map/                  ← NAVER Maps loader/adapter/StopMap 및 독립 테스트
+│                              # 장소·정류장 선택기 연결, VITE_ENABLE_STOP_MAP 기본 OFF
 ├── lib/
 │   ├── api.ts                ← API 클라이언트 함수 (ApiError 포함)
 │   ├── arrival.ts            ← 실시간 도착정보 fetch/파싱 로직
@@ -53,7 +56,7 @@ src/
 │   ├── errorToast.ts         ← showApiErrorToast/getErrorMessage 헬퍼 (dev에서 [CODE/STATUS] prefix)
 │   ├── clientErrorLog.ts     ← logClientError — apiFetch catch에서 fire-and-forget BE 송신 (네트워크/4xx/5xx/parse 에러 → /client-log)
 │   ├── useVersionCheck.ts    ← 새 배포 감지 훅 (5분 polling + visibilitychange) → sonner 토스트 + 새로고침 액션
-│   ├── useKeyboardInset.ts   ← 모바일 키보드 가시영역 → CSS 변수 `--keyboard-inset-height` 갱신 (visualViewport 기반). PageShell/BottomNav/SetupRoute sticky 저장 버튼/Dialog가 참조. App 최상위 1회 호출.
+│   ├── useKeyboardInset.ts   ← iOS visualViewport·Android resize 기반 키보드 감지. `--keyboard-inset-height`와 `data-keyboard-open`을 갱신해 입력 중 하단 메뉴·저장바 숨김. App 최상위 1회 호출.
 │   ├── usePageVisibility.ts  ← `document.visibilitychange` 추적. Home/Favorites 카운트다운 1초 tick을 화면 안 보일 때 정지 + visible 복귀 시 도착정보 즉시 refetch (TanStack staleTime 30s 무시) — 배터리/CPU 절약 + 체감 신선도 (2026-05-11~)
 │   ├── useOnlineStatus.ts    ← online/offline 이벤트 → 오프라인 진입 시 sonner 토스트(duration Infinity) + 복귀 시 자동 dismiss. App 최상위 1회 호출 (2026-05-11~)
 │   ├── safeStorage.ts        ← localStorage try/catch wrapper — 사파리 사적 브라우징/quota 차단 환경에서 throw 차단. 모든 localStorage 접근은 이것만 사용 (2026-05-11~)
@@ -77,8 +80,11 @@ src/
 | route | 저장된 경로 관리 | `RouteManagement.tsx` |
 | setup | 경로 생성/편집 | `SetupRoute.tsx` |
 | home | 활성 경로 대시보드 | `Home.tsx` |
-| favorites | 즐겨찾기 정류장 관리와 버스 노선 수정 | `Favorites.tsx`, `AddFavorite.tsx` — `/favorites/add?edit=<id>`에서 기존 선택 유지 |
+| favorites | 즐겨찾기 정류장 관리와 버스 노선 편집 | `Favorites.tsx`, `AddFavorite.tsx` — `/favorites/add?edit=<id>`에서 기존 노선을 선택한 상태로 수정 |
 | stop-picker | 정류장 검색+호선+방향 선택 | `UnifiedStopPicker.tsx` |
+| map | NAVER Maps SDK 로딩·마커·목록 동기화·실패 대안 | `StopMap.tsx`, `naverMapsLoader.ts`, `naverMapsAdapter.ts` — `PlacePicker`·`UnifiedStopPicker`에서 사용 |
+
+> 2026-11-28 코드 기준: UnifiedStopPicker는 역·호선을 고른 뒤 다음 역 기준 탑승 방향을 직접 선택한다. 양방향은 사용자가 명시적으로 선택할 수 있다. Home의 기존 방향 미지정 경로는 방향별로 구분해 표시하며 명시한 상하행의 열차가 없을 때 반대 방향으로 대체하지 않는다. 지도 adapter 검증 범위는 [구현 기록](../../../docs/specs/map-assisted-route-setup/IMPLEMENTATION.md)을 따른다.
 
 ## 라우팅
 
@@ -176,7 +182,3 @@ groupedSegments: Map<stepGroup, RouteSegment[]>
 - `handleRemoveNode`: 제거 후 stepGroup 번호 연속 재정렬
 - 버스 노선 선택: 사용자가 드롭다운에서 직접 선택 (자동 선택 없음)
 - **전체 추가 동작 (2026-05-08~):** "전체 추가" 버튼은 각 노드를 **별도 stepGroup**으로 추가. 같은 stepGroup의 대안 정류장은 명시적 "대안 정류장 추가" 버튼으로만 등록. 과거 `handleAddAllNodes`가 `for...await` 루프 내내 stale `nodes` 클로저를 참조해 모든 노드가 동일 stepGroup으로 들어가던 버그 수정 — `forcedNewGroup` 인자로 호출자가 명시적으로 stepGroup 증가시켜 전달.
-
-## 모바일 입력과 지도 — 2026-11-28
-
-공유 키보드 감지는 iOS visualViewport와 Android viewport 축소를 처리한다. 입력 중 하단 메뉴·저장바를 숨기며, 검색 결과가 준비되고 한글 조합이 끝나면 짧은 대기 후 해당 검색창의 키보드를 닫는다. 지도는 번호형 핀과 목록 번호를 대응하고 44px 터치 영역을 유지한다. 정류장 검색은 전체 응답을 보존하고 20개씩 펼쳐 추가 API 요청 없이 선택할 수 있다.

@@ -1,7 +1,7 @@
 # ADR-001 — 지하철 방향 저장 모델
 
 - **상태:** Accepted (2026-04-28) — 구현 완료 (마이그레이션 적용, BE/FE 통합). Open Questions(아래 §"Open Questions") QA 검증은 `when_come_be/docs/tech-notes/route-direction-open-questions.md`에서 진행
-- **최근 갱신:** 2026-04-28
+- **최근 갱신:** 2026-11-28
 - **관련 문서:** `docs/api/contracts/route-direction-design.md`, `docs/specs/route-direction/`, `when_come_be/docs/tech-notes/route-direction-open-questions.md`
 - **결정자:** architect (사용자 승인 완료)
 
@@ -46,7 +46,10 @@ when_come 앱은 사용자가 저장한 출퇴근 경로의 도착 정보를 표
 2. 저장된 `direction_updn` 있으면 → `updnLine` 정규화 결과와 비교 (`상행/내선→up`, `하행/외선→down`)
 3. 저장된 `direction_headsign` 있으면 → `trainLineNm.startsWith(headsign)` 비교
 4. 두 키가 모두 있으면 둘 다 만족하는 것만, 한쪽만 있으면 그것만 적용
-5. 매칭 결과 0건 → 호선만 일치하는 전체로 fallback + 사용자에게 inline 안내
+5. 명시적인 `direction_updn`이 있으면 다른 상하행으로 대체하지 않는다. 헤드사인 일치가 없어도 같은 상하행 안에서는 도착 정보를 표시한다. 그 방향의 열차가 없으면 도착 정보 없음으로 표시한다. 상하행 없이 헤드사인만 저장된 기존 경로는 호선 fallback을 유지한다.
+6. 방향이 모두 null인 기존 경로 또는 사용자가 직접 양방향을 선택한 경우는 Home에서 상행·하행을 별도 섹션으로 표시한다.
+
+2026-11-28 수동 등록에서 역·호선을 확정한 뒤 기존 `subway-station-directions` API의 다음 역 기준 방향을 직접 선택하도록 복원했다. 조회 실패·빈 결과에는 재시도와 명시적 `양방향으로 보기`를 제공한다. 기존 저장값을 자동 변경하지 않는다.
 
 ---
 

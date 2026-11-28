@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Content, Overlay } from '@radix-ui/react-dialog';
 import { Maximize2, X } from 'lucide-react';
 import { Dialog, DialogClose, DialogDescription, DialogPortal, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
-import { StopMap, mapResultDetails } from './StopMap';
+import { MapResultDetails, StopMap } from './StopMap';
 import { isMappableStop, stopKey } from '../types/map';
 import type { StopSummary } from '../types/map';
 
@@ -19,6 +19,7 @@ interface MapSearchResultsProps {
 }
 
 export function MapSearchResults({ stops, resultsKey, itemLabel, listLabel, selectedKey, confirmLabel, note = undefined, onSelect, onConfirm }: MapSearchResultsProps) {
+  const candidateId = useId();
   const [expanded, setExpanded] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const resultsRef = useRef<HTMLParagraphElement>(null);
@@ -53,10 +54,10 @@ export function MapSearchResults({ stops, resultsKey, itemLabel, listLabel, sele
       {selected ? (
         <div className="space-y-2 rounded-card border border-border-default bg-surface-card p-3">
           <p className="text-caption text-text-secondary">선택한 {itemLabel}</p>
-          <p className="break-words text-card-title">{selected.name}</p>
-          <p className="break-words text-caption text-text-secondary">{mapResultDetails(selected, itemLabel)}</p>
+          <p id={candidateId} className="break-words text-card-title">{selected.name}</p>
+          <MapResultDetails stop={selected} itemLabel={itemLabel} />
           {note && <p className="text-caption text-text-secondary">{note}</p>}
-          <button ref={confirmRef} type="button" onClick={onConfirm} className="min-h-12 w-full rounded-control bg-text-primary px-3 text-button text-white">{confirmLabel}</button>
+          <button ref={confirmRef} type="button" aria-describedby={candidateId} onClick={onConfirm} className="min-h-12 w-full rounded-control bg-text-primary px-3 text-button text-white">{confirmLabel}</button>
           <button type="button" onClick={() => onSelect(null)} className="min-h-11 w-full rounded-control px-3 text-button text-text-secondary hover:bg-surface-muted">검색 결과 다시 보기</button>
         </div>
       ) : (

@@ -71,3 +71,12 @@ export async function getCurrentUserId(): Promise<string | null> {
   if (error) throw error;
   return session?.user.id ?? null;
 }
+
+/** Session changes only. Callers schedule asynchronous work after this callback returns. */
+export function subscribeCurrentUserId(listener: (userId: string | null) => void): () => void {
+  if (import.meta.env.DEV && import.meta.env.VITE_LOCAL_DEMO === 'true') return () => {};
+  const { data: { subscription } } = getSupabaseClient().auth.onAuthStateChange((_event, session) => {
+    listener(session?.user.id ?? null);
+  });
+  return () => subscription.unsubscribe();
+}
