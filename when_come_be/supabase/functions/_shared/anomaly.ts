@@ -1,4 +1,4 @@
-import { createClient } from "npm:@supabase/supabase-js@2"
+import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2"
 
 export interface AnomalyPayload {
   source: string
@@ -7,9 +7,9 @@ export interface AnomalyPayload {
   userId?: string | null
 }
 
-let _admin: ReturnType<typeof createClient> | null = null
+let _admin: SupabaseClient | null = null
 
-function admin(): ReturnType<typeof createClient> | null {
+function admin(): SupabaseClient | null {
   if (_admin) return _admin
   const url = Deno.env.get("SUPABASE_URL")
   const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")
