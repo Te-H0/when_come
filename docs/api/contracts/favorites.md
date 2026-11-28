@@ -272,7 +272,7 @@ interface UpdateFavoriteStopRequest {
 
 - `alias`만: 단일 update
 - `displayOrder`만: 단일 update — **여러 row 정렬은 클라이언트가 변경된 row 각각 PATCH** (Promise.all)
-- `routes`: 트랜잭션 (기존 favorite_stop_routes delete + insert)
+- `routes`: `update_favorite_stop_atomic` security invoker RPC로 부모 row를 잠근 뒤 alias/displayOrder와 노선 전체 교체를 단일 트랜잭션으로 처리한다. 실패 시 기존 즐겨찾기와 노선을 보존하며, 성공 응답은 같은 트랜잭션에서 조회한다. 인증 사용자 JWT와 기존 RLS를 사용한다.
   - **빈 배열(`routes: []`) reject (D5):** 400 `FAVORITE_ROUTES_REQUIRED`. 노선 모두 비우려면 DELETE /favorite-stops/:id 사용.
 
 ### 3.4 응답 — 200 OK
@@ -656,6 +656,8 @@ active              boolean NOT NULL DEFAULT true  [신규 D2, backfill: UPDATE 
 ---
 
 ## 10. 변경 이력
+
+- 2026-11-28 — PATCH routes 교체를 SQL 트랜잭션으로 보장. 동시 편집은 부모 row 잠금으로 직렬화하고 metadata/노선 실패는 함께 롤백. HTTP 요청·응답 계약 유지.
 
 - 2026-05-08 — 신규 작성 (초안)
 - 2026-05-08 — Open Questions 5개 결정 반영

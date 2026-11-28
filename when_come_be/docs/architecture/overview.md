@@ -143,3 +143,7 @@ getSubwayArrival(stationName, expectedSubwayCode?)
 - `?type=subway&subwayCode=1004` 쿼리 파라미터로 FE가 전달 가능 (optional, `/^10\d{2}$/` 검증)
 - `fetchArrivalByStopId` subway stop 분기: stop_routes[0].subway_code 추출 → 자동 전달
 - 임시 패치 (subway_code NULL인 기존 stop은 효과 없음 → backlog #9에서 전체 정비 예정)
+
+## 즐겨찾기 노선 수정 — 2026-11-28
+
+`PATCH /favorite-stops/:id`의 노선 교체는 `update_favorite_stop_atomic(uuid, jsonb)`를 사용자 JWT로 호출한다. SQL 함수는 security invoker, 소유자 RLS, 부모 행 잠금으로 별명·노선을 한 트랜잭션에 갱신한다. 실패 시 기존 값이 유지된다. migration을 Edge Function보다 먼저 배포한다.
