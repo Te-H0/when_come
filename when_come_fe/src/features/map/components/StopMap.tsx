@@ -194,10 +194,11 @@ export function StopMap({
         {stops.map(stop => {
           const key = stopKey(stop);
           const selected = key === selectedStopKey;
+          const markerNumber = validStops.findIndex(item => stopKey(item) === key) + 1;
           return <li key={key}>
             <button type="button" aria-pressed={selected}
               onClick={() => handleSelect(key)} className="min-h-12 w-full rounded-control border border-border-default bg-surface-card p-4 text-left text-body text-text-primary">
-              <span className="block text-card-title">{stop.name}{selected && ' · 선택됨'}</span>
+              <span className="block text-card-title">{markerNumber > 0 && <span aria-hidden="true" className="mr-2 inline-flex size-6 items-center justify-center rounded-pill bg-surface-muted text-caption text-text-secondary">{markerNumber}</span>}{stop.name}{selected && ' · 선택됨'}</span>
               <span className="block break-words text-label text-text-secondary">{mapResultDetails(stop, itemLabel)}</span>
             </button>
           </li>;

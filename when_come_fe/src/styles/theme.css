@@ -265,6 +265,20 @@
     color: var(--text-primary);
     -webkit-font-smoothing: antialiased;
     -webkit-tap-highlight-color: transparent;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  input, textarea, [contenteditable="true"], [contenteditable=""] {
+    -webkit-user-select: text;
+    user-select: text;
+    -webkit-touch-callout: default;
+  }
+
+  :root[data-keyboard-open="true"] .app-bottom-nav,
+  :root[data-keyboard-open="true"] .app-sticky-footer {
+    display: none;
   }
 
   /**

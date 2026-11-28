@@ -94,6 +94,34 @@ describe('운영 장소 선택', () => {
 });
 
 describe('수동 정류장 선택', () => {
+  it('20개 이후 정류장도 재검색 없이 더 보고 선택하며 새 검색은 처음부터 표시한다', async () => {
+    const stopSearch = vi.fn();
+    const stops = Array.from({ length: 25 }, (_, index) => ({ ...DESTINATION, id: String(index + 1), name: `정류장 ${index + 1}` }));
+    server.use(http.get(`${API}/search-stops`, () => {
+      stopSearch();
+      return HttpResponse.json(stops);
+    }));
+    const { default: UnifiedStopPicker } = await import('@/features/stop-picker/UnifiedStopPicker');
+    const onComplete = vi.fn();
+    const user = userEvent.setup();
+    render(<UnifiedStopPicker onComplete={onComplete} />);
+    const input = screen.getByRole('searchbox', { name: '정류장/역 검색' });
+    await user.type(input, '정류장');
+    const list = await screen.findByRole('list', { name: '지도 정류장 목록' });
+    expect(within(list).getAllByRole('button')).toHaveLength(20);
+    expect(screen.queryByRole('button', { name: /정류장 25/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '더 보기 (남은 5개)' }));
+    expect(within(list).getAllByRole('button')).toHaveLength(25);
+    expect(stopSearch).toHaveBeenCalledOnce();
+    await user.click(within(list).getByRole('button', { name: /정류장 25/ }));
+    await user.click(screen.getByRole('button', { name: '이 정류장 선택' }));
+    expect(onComplete).toHaveBeenCalledWith(expect.objectContaining({ stop: expect.objectContaining({ id: '25' }) }));
+    await user.type(input, '정류장');
+    const nextList = await screen.findByRole('list', { name: '지도 정류장 목록' });
+    expect(within(nextList).getAllByRole('button')).toHaveLength(20);
+    expect(stopSearch).toHaveBeenCalledTimes(2);
+  });
+
   it('후보를 확인하면 기존 선택 데이터로 완료하고 검색 목록을 접는다', async () => {
     const stopSearch = vi.fn();
     server.use(http.get(`${API}/search-stops`, () => {

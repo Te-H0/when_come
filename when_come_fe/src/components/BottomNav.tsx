@@ -13,9 +13,9 @@ export default function BottomNav() {
 
   return (
     <div
-      className="fixed left-0 right-0 border-t border-border-subtle z-50"
+      className="app-bottom-nav fixed left-0 right-0 border-t border-border-subtle z-40"
       style={{
-        bottom: 'var(--keyboard-inset-height, 0px)',
+        bottom: 0,
         height: 'var(--bottom-nav-total)',
         paddingBottom: 'env(safe-area-inset-bottom)',
         // backdrop-blur 미지원 환경 fallback — 본문 글씨 비침 방지
