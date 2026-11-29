@@ -77,6 +77,7 @@ export interface SubwayDeparture {
 
 export interface RouteSearchContext extends SubwayDeparture {
   timetableStatus: 'used' | 'unavailable' | 'not_applicable'
+  basis?: 'registration_reference' | 'requested'
 }
 
 export interface RouteSearchOptions {

@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { clearPersonalStartupImages, installPersonalStartupImages, renderPersonalStartupImage, watchPersonalStartupImages } from '../services/iosStartupImages';
+import { clearPersonalStartupImages, installPersonalStartupImages, renderPersonalStartupImage, renderBrandStartupImage, watchPersonalStartupImages } from '../services/iosStartupImages';
 
 const mocks = vi.hoisted(() => {
   const listeners: Array<(userId: string | null) => void> = [];
-  return { listeners, getCurrentUserId: vi.fn(), loadImage: vi.fn(), unsubscribe: vi.fn() };
+  return { listeners, getCurrentUserId: vi.fn(), loadImage: vi.fn(), loadLogo: vi.fn(), unsubscribe: vi.fn() };
 });
 
 vi.mock('@/lib/supabase', () => ({
@@ -14,8 +14,9 @@ vi.mock('@/lib/supabase', () => ({
   },
 }));
 vi.mock('../services/personalSplash', () => ({
-  isPersonalSplashUser: async (userId: string | null) => userId === 'target-user',
+  getPersonalSplashRole: async (userId: string | null) => userId === 'target-user' ? 'jiwu' : userId === 'owner-user' ? 'owner' : null,
   loadPersonalSplashImage: mocks.loadImage,
+  loadStartupLogoImage: mocks.loadLogo,
 }));
 
 function loadedImage(): HTMLImageElement {
@@ -28,10 +29,10 @@ function drawingContext() {
   return {
     scale: vi.fn(), fillStyle: '', fillRect: vi.fn(), save: vi.fn(), beginPath: vi.fn(),
     roundRect: vi.fn(), clip: vi.fn(), drawImage: vi.fn(), restore: vi.fn(),
-    font: '', textAlign: 'center', textBaseline: 'middle', fillText: vi.fn(),
+    font: '', textAlign: 'center', textBaseline: 'middle', fillText: vi.fn(), globalCompositeOperation: 'source-over',
   } satisfies Pick<CanvasRenderingContext2D,
     'scale' | 'fillStyle' | 'fillRect' | 'save' | 'beginPath' | 'roundRect' | 'clip' |
-    'drawImage' | 'restore' | 'font' | 'textAlign' | 'textBaseline' | 'fillText'>;
+    'drawImage' | 'restore' | 'font' | 'textAlign' | 'textBaseline' | 'fillText' | 'globalCompositeOperation'>;
 }
 
 beforeEach(() => {
@@ -39,6 +40,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.getCurrentUserId.mockResolvedValue('target-user');
   mocks.loadImage.mockResolvedValue(loadedImage());
+  mocks.loadLogo.mockImplementation(() => new Promise(() => {}));
 });
 afterEach(() => {
   clearPersonalStartupImages();
@@ -97,4 +99,23 @@ it('계정이 바뀌면 링크를 즉시 제거하고 늦게 준비된 이전 �
   expect(document.querySelectorAll('link[data-personal-startup-image]')).toHaveLength(0);
   stop();
   expect(mocks.unsubscribe).toHaveBeenCalledOnce();
+});
+
+it('기본 로고 시작 이미지는 응원 문구나 개인 사진 없이 같은 배경에 로고만 그린다', () => {
+  const context = drawingContext();
+  const canvas = { width: 0, height: 0, getContext: () => context, toDataURL: () => 'data:image/png;base64,logo' };
+  expect(renderBrandStartupImage(loadedImage(), { width: 393, height: 852, pixelRatio: 3 }, canvas)).toContain('data:image/png');
+  expect(context.drawImage).toHaveBeenCalledOnce();
+  expect(context.fillText).not.toHaveBeenCalled();
+  expect(context.clip).toHaveBeenCalledOnce();
+  const [, , width, height, radius] = context.roundRect.mock.calls[0];
+  expect(radius).toBeCloseTo(Math.min(width, height) * 0.2);
+});
+it('본인과 기본 계정의 다음 시작 이미지는 개인 사진 대신 로고를 요청한다', async () => {
+  vi.stubGlobal('navigator', { standalone: true });
+  mocks.getCurrentUserId.mockResolvedValue('owner-user');
+  const stop = watchPersonalStartupImages();
+  await vi.waitFor(() => expect(mocks.loadLogo).toHaveBeenCalledOnce());
+  expect(mocks.loadImage).not.toHaveBeenCalled();
+  stop();
 });

@@ -12,11 +12,11 @@ import type {
 
 import { logAnomaly } from "../_shared/anomaly.ts";
 import {
-  departureForSeoulNow,
   findSubwayEndpoints,
   isRecord,
   isSubwayDeparture,
   parseScheduledRoutes,
+  REGISTRATION_REFERENCE_DEPARTURE,
   routeIdentity,
 } from "../_shared/scheduledSubwayRouting.ts";
 import type { OdsayPath } from "../_shared/odsayClient.ts";
@@ -67,7 +67,6 @@ export async function handler(req: Request): Promise<Response> {
       );
     }
 
-    const requestStartedAt = new Date();
     const deadline = AbortSignal.timeout(10_000);
     let body: unknown;
     try {
@@ -132,9 +131,11 @@ export async function handler(req: Request): Promise<Response> {
         "ROUTE_SEARCH_INVALID_INPUT" satisfies RouteSearchErrorCode,
       );
     }
-    const departure = isSubwayDeparture(subwayDeparture)
+    const requestedDeparture = isSubwayDeparture(subwayDeparture);
+    const departure = requestedDeparture
       ? subwayDeparture
-      : departureForSeoulNow(requestStartedAt);
+      : REGISTRATION_REFERENCE_DEPARTURE;
+    const basis = requestedDeparture ? "requested" : "registration_reference";
     let paths: OdsayPath[];
     try {
       paths = await searchPubTransPath(startX, startY, endX, endY, deadline);
@@ -239,7 +240,7 @@ export async function handler(req: Request): Promise<Response> {
     }
     combined = combined.map((route) => ({
       ...route,
-      searchContext: { ...departure, timetableStatus },
+      searchContext: { ...departure, timetableStatus, basis },
     }));
 
     return new Response(JSON.stringify(combined), {

@@ -837,3 +837,9 @@ FavoriteStops(단일 정류장 즐겨찾기) 도메인 + 정류장/역 별명(al
 - 일반 경로에서 검증된 ODsay 역 ID로 시간표 API를 최대 1회 보완한다. 실제 환승 횟수는 탑승 횟수-1이며, 일반/시간표 후보와 급행 표시를 구별한다. 저장은 정류장·방향만 이어가며 검색 시각의 특정 열차를 고정하지 않는다.
 - [계약](api/contracts/scheduled-subway-routing.md), [작업 상태](specs/scheduled-subway-routing/TASKS.md).
 - Home/Favorites의 초 단위 카운트다운은 네트워크 조회가 아니다. 숨김 초기 조회와 공급자 자동 재시도를 차단한다. 상세는 [호출 수명 기록](tech-notes/problems/2026-11-29-arrival-request-lifecycle.md).
+
+## 2026-11-29 후속 — 등록 화면 단순화와 시작 화면
+
+사용자 요청에 따라 요일·시간 입력과 참고 문구·열차 시각 표시를 제거한다. 서버 기본은 등록용 대표 평일 오전 시간표이며 심야·주말 시각에 종속되지 않는다. 명시 요청의 기존 API 호환과 추가 호출 최대1회는 유지한다. `searchContext.basis`는 내부/호환 metadata다.
+
+시작 화면은 동일한 따뜻한 배경에서 default 로고1초, owner 로고1초→사진/문구1초, jiwu 사진/문구1초로 바꾼다. **지우 계정**은 기존 첫 번째 사진 대상(현대아파트·개봉중앙시장 버스 즐겨찾기로 확인한 계정)이라는 명칭을 계속 사용한다. UUID·자격증명은 문서에 추가하지 않는다. [시작 화면 요구](specs/personal-startup-splash/PRD.md).

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { MemoryRouter } from 'react-router'
@@ -7,7 +7,6 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { server } from '@/test/server'
 import { searchRoutes } from '@/lib/api'
 import type { ApiPlace, ApiRouteOption } from '@/types/api'
-import { currentSeoulDeparture } from '../services/subwayDeparture'
 import { providerDirectionToUpdn } from '@/utils/transitDirection'
 import { subwayApiCodeToLineName } from '@/utils/transitColors'
 import { getMatchedSubwayItems } from '@/lib/arrival'
@@ -16,8 +15,11 @@ import SetupRoute from '../pages/SetupRoute'
 vi.mock('@/lib/supabase', () => ({ getJwt: async () => 'test-token' }))
 vi.mock('@/lib/errorToast', () => ({ showApiErrorToast: vi.fn() }))
 vi.mock('../components/PlacePicker', () => ({
-  default: ({ label, onChange }: { label: string; onChange: (value: ApiPlace) => void }) => (
-    <button onClick={() => onChange({ name: label === '출발지' ? '개봉역 1호선' : '뚝섬역 2호선', address: '테스트', x: '126.8', y: '37.5' })}>{label} 테스트 선택</button>
+  default: ({ label, onChange }: { label: string; onChange: (value: ApiPlace | null) => void }) => (
+    <>
+      <button onClick={() => onChange({ name: label === '출발지' ? '개봉역 1호선' : '뚝섬역 2호선', address: '테스트', x: '126.8', y: '37.5' })}>{label} 테스트 선택</button>
+      <button onClick={() => onChange(null)}>{label} 테스트 해제</button>
+    </>
   ),
 }))
 
@@ -29,7 +31,7 @@ afterEach(() => vi.unstubAllEnvs())
 
 const scheduled: ApiRouteOption = {
   id: 'schedule-0', totalMinutes: 46, transferCount: 1, totalTransferCount: 1,
-  searchContext: { day: 1, time: '0800', timetableStatus: 'used' },
+  searchContext: { day: 1, time: '0800', timetableStatus: 'used', basis: 'registration_reference' },
   schedule: { departureTime: '08:02:00', arrivalTime: '08:48:30' },
   segments: [
     { type: 'subway', sectionMinutes: 8, startName: '개봉', endName: '신도림', startOdsayId: 101, endOdsayId: 102, wayCode: 1, way: '용산', isExpress: true,
@@ -83,17 +85,20 @@ it('시간표·급행을 표시하고 전체 추가 후 실제 정류장 ID와 �
     }),
   )
   const user = await setup()
-  expect(screen.getByRole('combobox', { name: '지하철 출발 기준' })).toHaveValue('now')
-  await user.selectOptions(screen.getByRole('combobox', { name: '지하철 출발 기준' }), 'custom')
-  await user.selectOptions(screen.getByRole('combobox', { name: '시간표 요일' }), '1')
-  fireEvent.change(screen.getByLabelText('출발 시각'), { target: { value: '08:00' } })
+  expect(screen.queryByRole('combobox', { name: '지하철 출발 기준' })).not.toBeInTheDocument()
+  expect(screen.queryByLabelText('시간표 요일')).not.toBeInTheDocument()
+  expect(screen.queryByLabelText('출발 시각')).not.toBeInTheDocument()
   expect(requestBodies).toHaveLength(0)
   await user.click(screen.getByRole('button', { name: '경로 검색' }))
-  expect(await screen.findByText('08:02 탑승 · 08:48 도착')).toBeInTheDocument()
-  expect(screen.getByText('탑승 후 약 46분')).toBeInTheDocument()
+  expect(await screen.findByText('약 46분')).toBeInTheDocument()
+  expect(screen.queryByText('평일 시간표 참고')).not.toBeInTheDocument()
+  expect(screen.queryByText(/08:02 탑승/)).not.toBeInTheDocument()
   expect(screen.getByText('급행')).toBeInTheDocument()
-  expect(screen.getByText('일반 경로')).toBeInTheDocument()
-  expect(requestBodies[0]).toMatchObject({ startName: '개봉역 1호선', endName: '뚝섬역 2호선', subwayDeparture: { day: 1, time: '0800' } })
+  expect(screen.queryByText('일반 경로')).not.toBeInTheDocument()
+  expect(screen.queryByText('시간표 경로')).not.toBeInTheDocument()
+  expect(requestBodies[0]).toMatchObject({ startName: '개봉역 1호선', endName: '뚝섬역 2호선' })
+  expect(requestBodies[0]).not.toHaveProperty('subwayDeparture')
+  expect(screen.queryByText(/08:00 출발 기준/)).not.toBeInTheDocument()
   await user.click(screen.getAllByRole('button', { name: '전체 추가' })[0])
   await user.type(screen.getByRole('textbox', { name: '경로 이름' }), '출근')
   await user.click(screen.getByRole('button', { name: '경로 저장하기' }))
@@ -114,7 +119,7 @@ it('시간표·급행을 표시하고 전체 추가 후 실제 정류장 ID와 �
   expect(requestBodies).toHaveLength(1)
 })
 
-it('출발 기준 변경은 늦은 검색 결과를 무시하고 자동 재검색하지 않는다', async () => {
+it('장소 변경은 늦은 시간표 검색 결과를 무시하고 자동 재검색하지 않는다', async () => {
   let release: () => void = () => {}
   const pending = new Promise<void>(resolve => { release = resolve })
   const called = vi.fn()
@@ -127,15 +132,15 @@ it('출발 기준 변경은 늦은 검색 결과를 무시하고 자동 재검�
   await user.click(screen.getByRole('button', { name: '경로 검색' }))
   await waitFor(() => expect(called).toHaveBeenCalledOnce())
   expect(called.mock.calls[0][0]).not.toHaveProperty('subwayDeparture')
-  await user.selectOptions(screen.getByRole('combobox', { name: '지하철 출발 기준' }), 'custom')
+  await user.click(screen.getByRole('button', { name: '출발지 테스트 해제' }))
   const sent = new Promise<void>(resolve => {
     function onResponse() { server.events.removeListener('response:mocked', onResponse); resolve() }
     server.events.on('response:mocked', onResponse)
   })
   await act(async () => { release(); await sent })
-  expect(screen.queryByText('시간표 경로')).not.toBeInTheDocument()
+  expect(screen.queryByText('약 46분')).not.toBeInTheDocument()
   expect(called).toHaveBeenCalledOnce()
-  expect(screen.getByRole('button', { name: '경로 검색' })).toBeEnabled()
+  expect(screen.getByRole('button', { name: '경로 검색' })).toBeDisabled()
 })
 
 it('시간표 보완 실패는 일반 경로임을 알리고 사용자가 재검색할 수 있다', async () => {
@@ -144,15 +149,9 @@ it('시간표 보완 실패는 일반 경로임을 알리고 사용자가 재검
   }])))
   const user = await setup()
   await user.click(screen.getByRole('button', { name: '경로 검색' }))
-  expect(await screen.findByText('시간표 경로를 불러오지 못해 일반 경로를 표시해요.')).toBeInTheDocument()
+  expect(await screen.findByText('추가 추천 경로를 불러오지 못했어요.')).toBeInTheDocument()
   expect(screen.queryByText('시간표 경로')).not.toBeInTheDocument()
-  expect(screen.getByText('일반 경로')).toBeInTheDocument()
-})
-
-it('출발 시각 초기값은 기기 시간대와 무관하게 서울 요일·시각을 쓴다', () => {
-  expect(currentSeoulDeparture(new Date('2026-11-29T15:05:00Z'))).toEqual({ day: 1, time: '0005' })
-  expect(currentSeoulDeparture(new Date('2026-11-28T01:05:00Z'))).toEqual({ day: 2, time: '1005' })
-  expect(currentSeoulDeparture(new Date('2026-11-29T01:05:00Z'))).toEqual({ day: 3, time: '1005' })
+  expect(screen.queryByText('일반 경로')).not.toBeInTheDocument()
 })
 
 it('시간표 미적용 일반 검색은 선택한 출발 시각을 반영했다고 표시하지 않는다', async () => {
@@ -161,7 +160,8 @@ it('시간표 미적용 일반 검색은 선택한 출발 시각을 반영했다
   }])))
   const user = await setup()
   await user.click(screen.getByRole('button', { name: '경로 검색' }))
-  expect(await screen.findByText('일반 경로 · 시간표 미반영')).toBeInTheDocument()
+  expect(await screen.findByText('46분')).toBeInTheDocument()
+  expect(screen.queryByText('일반 경로 · 시간표 미반영')).not.toBeInTheDocument()
   expect(screen.queryByText(/08:00 출발 기준/)).not.toBeInTheDocument()
 })
 

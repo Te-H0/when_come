@@ -3,7 +3,9 @@ import { isFavoriteInput, isInputLines, isInputStop, isRecord, isRouteInput } fr
 import { makeLine, makeStop, matchesDemoRegion, readDemoState, writeDemoState } from './storage';
 import { DEMO_USER_ID } from './session';
 import type { ApiFavoriteStop, ApiRouteOption, SubwayDeparture } from '@/types/api';
-import { currentSeoulDeparture } from '@/features/setup/services/subwayDeparture';
+
+// Synthetic fixture mirrors the server's registration reference; never a production search default.
+const DEMO_REGISTRATION_REFERENCE: SubwayDeparture = { day: 1, time: '0800' };
 
 function response(value: unknown, status = 200): Response { return Response.json(value, { status }); }
 function failure(code: string, message: string, status = 400): Response { return response({ error: { code, message } }, status); }
@@ -67,7 +69,7 @@ export async function demoFetch(path: string, options?: RequestInit): Promise<Re
       const departure: SubwayDeparture = isRecord(body.subwayDeparture) &&
         (body.subwayDeparture.day === 1 || body.subwayDeparture.day === 2 || body.subwayDeparture.day === 3) &&
         typeof body.subwayDeparture.time === 'string' && /^(?:[01]\d|2[0-3])[0-5]\d$/.test(body.subwayDeparture.time)
-        ? { day: body.subwayDeparture.day, time: body.subwayDeparture.time } : currentSeoulDeparture();
+        ? { day: body.subwayDeparture.day, time: body.subwayDeparture.time } : DEMO_REGISTRATION_REFERENCE;
       const originMinutes = Number(departure.time.slice(0, 2)) * 60 + Number(departure.time.slice(2));
       const clock = (offset: number) => {
         const minutes = (originMinutes + offset) % (24 * 60);
@@ -88,7 +90,7 @@ export async function demoFetch(path: string, options?: RequestInit): Promise<Re
               lines: [{ routeName: '2호선', busRouteId: null, subwayCode: '1002', busType: null }] },
           ],
         });
-        routes.forEach(route => { route.searchContext = { ...departure, timetableStatus: 'used' }; });
+        routes.forEach(route => { route.searchContext = { ...departure, timetableStatus: 'used', basis: departure === DEMO_REGISTRATION_REFERENCE ? 'registration_reference' : 'requested' }; });
       }
     }
     return response(routes);

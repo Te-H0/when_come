@@ -1,5 +1,6 @@
 import { getCurrentUserId, subscribeCurrentUserId } from '@/lib/supabase';
-import { isPersonalSplashUser, loadPersonalSplashImage } from './personalSplash';
+import { getPersonalSplashRole, loadPersonalSplashImage, loadStartupLogoImage } from './personalSplash';
+import { STARTUP_LOGO_CORNER_FRACTION } from './startupBrand';
 
 const STARTUP_LINK_SELECTOR = 'link[data-personal-startup-image]';
 
@@ -11,7 +12,7 @@ interface StartupDimensions {
 
 type StartupDrawingContext = Pick<CanvasRenderingContext2D,
   'scale' | 'fillStyle' | 'fillRect' | 'save' | 'beginPath' | 'roundRect' | 'clip' |
-  'drawImage' | 'restore' | 'font' | 'textAlign' | 'textBaseline' | 'fillText'>;
+  'drawImage' | 'restore' | 'font' | 'textAlign' | 'textBaseline' | 'fillText' | 'globalCompositeOperation'>;
 
 interface StartupCanvas {
   width: number;
@@ -21,7 +22,7 @@ interface StartupCanvas {
 }
 
 /** Device-sized PNG for Apple's launch-image link, generated after account verification. */
-export function renderPersonalStartupImage(image: HTMLImageElement, dimensions: StartupDimensions, canvas: StartupCanvas): string | null {
+function renderStartupImage(image: HTMLImageElement, dimensions: StartupDimensions, canvas: StartupCanvas, content: 'logo' | 'photo'): string | null {
   const { width, height, pixelRatio } = dimensions;
   if (![width, height, pixelRatio].every(value => Number.isFinite(value) && value > 0) ||
       image.naturalWidth <= 0 || image.naturalHeight <= 0) return null;
@@ -40,6 +41,18 @@ export function renderPersonalStartupImage(image: HTMLImageElement, dimensions: 
   context.scale(pixelRatio, pixelRatio);
   context.fillStyle = style.getPropertyValue('--surface-startup-photo').trim() || '#DEDAD4';
   context.fillRect(0, 0, width, height);
+  if (content === 'logo') {
+    const logoWidth = Math.min(width * 0.8, 320, height * 0.5 * aspectRatio);
+    const logoHeight = logoWidth / aspectRatio;
+    context.save();
+    context.beginPath();
+    context.roundRect((width - logoWidth) / 2, (height - logoHeight) / 2, logoWidth, logoHeight, Math.min(logoWidth, logoHeight) * STARTUP_LOGO_CORNER_FRACTION);
+    context.clip();
+    context.drawImage(image, (width - logoWidth) / 2, (height - logoHeight) / 2, logoWidth, logoHeight);
+    context.restore();
+    const source = canvas.toDataURL('image/png');
+    return source.startsWith('data:image/png') ? source : null;
+  }
   context.save();
   context.beginPath();
   context.roundRect(left, top, imageWidth, imageHeight, radius);
@@ -55,11 +68,18 @@ export function renderPersonalStartupImage(image: HTMLImageElement, dimensions: 
   return source.startsWith('data:image/png') ? source : null;
 }
 
+export function renderPersonalStartupImage(image: HTMLImageElement, dimensions: StartupDimensions, canvas: StartupCanvas): string | null {
+  return renderStartupImage(image, dimensions, canvas, 'photo');
+}
+export function renderBrandStartupImage(image: HTMLImageElement, dimensions: StartupDimensions, canvas: StartupCanvas): string | null {
+  return renderStartupImage(image, dimensions, canvas, 'logo');
+}
+
 export function clearPersonalStartupImages(): void {
   document.querySelectorAll(STARTUP_LINK_SELECTOR).forEach(link => link.remove());
 }
 
-export function installPersonalStartupImages(image: HTMLImageElement, createCanvas: () => StartupCanvas = () => document.createElement('canvas')): void {
+export function installPersonalStartupImages(image: HTMLImageElement, createCanvas: () => StartupCanvas = () => document.createElement('canvas'), content: 'logo' | 'photo' = 'photo'): void {
   clearPersonalStartupImages();
   if (!('standalone' in navigator)) return;
   const width = Math.min(screen.width, screen.height);
@@ -70,12 +90,13 @@ export function installPersonalStartupImages(image: HTMLImageElement, createCanv
       const dimensions = orientation === 'portrait'
         ? { width, height, pixelRatio }
         : { width: height, height: width, pixelRatio };
-      const source = renderPersonalStartupImage(image, dimensions, createCanvas());
+      const source = renderStartupImage(image, dimensions, createCanvas(), content);
       if (!source) { clearPersonalStartupImages(); return; }
       const link = document.createElement('link');
       link.rel = 'apple-touch-startup-image';
       link.href = source;
       link.dataset.personalStartupImage = 'true';
+      link.dataset.startupContent = content;
       link.media = `(device-width: ${width}px) and (device-height: ${height}px) and (-webkit-device-pixel-ratio: ${pixelRatio}) and (orientation: ${orientation})`;
       document.head.append(link);
     }
@@ -101,9 +122,11 @@ export function watchPersonalStartupImages(): () => void {
     // Supabase auth callbacks must finish synchronously before requesting other auth work.
     queueMicrotask(() => {
       void (async () => {
-        if (!active || attempt !== generation || !await isPersonalSplashUser(userId)) return;
-        const image = await loadPersonalSplashImage();
-        if (active && attempt === generation) installPersonalStartupImages(image);
+        const role = await getPersonalSplashRole(userId);
+        if (!active || attempt !== generation) return;
+        const content = role === 'jiwu' ? 'photo' : 'logo';
+        const image = content === 'photo' ? await loadPersonalSplashImage() : await loadStartupLogoImage();
+        if (active && attempt === generation) installPersonalStartupImages(image, undefined, content);
       })().catch(() => {
         if (active && attempt === generation) clearPersonalStartupImages();
       });

@@ -1,7 +1,6 @@
 import { assertEquals } from "@std/assert";
 import { handler } from "../route-search/index.ts";
 import {
-  departureForSeoulNow,
   normalizeStationPlaceName,
 } from "../_shared/scheduledSubwayRouting.ts";
 import {
@@ -99,20 +98,66 @@ Deno.test("scheduled routes — station suffix normalization excludes restaurant
   assertEquals(normalizeStationPlaceName("개봉역 맛집"), "개봉역 맛집");
   assertEquals(normalizeStationPlaceName("개봉역앞"), "개봉역앞");
 });
-Deno.test("scheduled routes — default departure uses Seoul weekday at UTC day rollover", () => {
-  assertEquals(departureForSeoulNow(new Date("2026-11-28T23:05:00Z")), {
-    day: 3,
-    time: "0805",
+function freezeClock(iso: string): () => void {
+  const realDate = Date;
+  const timestamp = realDate.parse(iso);
+  class FrozenDate extends realDate {
+    constructor(value?: string | number) {
+      super(value ?? timestamp);
+    }
+    static override now(): number {
+      return timestamp;
+    }
+  }
+  Object.defineProperty(globalThis, "Date", {
+    value: FrozenDate,
+    configurable: true,
+    writable: true,
   });
-  assertEquals(departureForSeoulNow(new Date("2026-11-27T23:05:00Z")), {
-    day: 2,
-    time: "0805",
+  return () =>
+    Object.defineProperty(globalThis, "Date", {
+      value: realDate,
+      configurable: true,
+      writable: true,
+    });
+}
+for (const now of ["2026-11-28T15:30:00Z", "2026-11-29T14:55:00Z"]) {
+  Deno.test(`scheduled routes — registration reference remains weekday morning at ${now}`, async () => {
+    const restoreClock = freezeClock(now);
+    try {
+      let calls = 0;
+      await withEnv(ENV, () =>
+        withMockFetch(async (url) => {
+          calls++;
+          if (calls === 1) {
+            return jsonResponse({ result: { path: [generalPath()] } });
+          }
+          const parsed = new URL(url);
+          assertEquals(parsed.searchParams.get("DAY"), "1");
+          assertEquals(parsed.searchParams.get("TIME"), "0800");
+          return jsonResponse({
+            result: { notificationCode: 0, path: [scheduledPath()] },
+          });
+        }, async () => {
+          const rows = await (await handler(
+            makeRequest("POST", BASE, {
+              body: { ...REQUEST, subwayDeparture: undefined },
+            }),
+          )).json();
+          assertEquals(calls, 2);
+          assertEquals(rows[0].segments[1].startName, "신도림");
+          assertEquals(rows[0].searchContext, {
+            day: 1,
+            time: "0800",
+            timetableStatus: "used",
+            basis: "registration_reference",
+          });
+        }));
+    } finally {
+      restoreClock();
+    }
   });
-  assertEquals(departureForSeoulNow(new Date("2026-11-29T23:05:00Z")), {
-    day: 1,
-    time: "0805",
-  });
-});
+}
 Deno.test("scheduled routes — exactly two calls, prepends deduped timetable with original IDs and direction", async () => {
   const called: string[] = [];
   await withEnv(ENV, () =>
@@ -160,6 +205,7 @@ Deno.test("scheduled routes — exactly two calls, prepends deduped timetable wi
         day: 1,
         time: "0800",
         timetableStatus: "used",
+        basis: "requested",
       });
       assertEquals(rows[1].schedule, undefined);
     }));
@@ -398,5 +444,35 @@ Deno.test("scheduled routes — general and schedule calls share one abort deadl
       assertEquals(signals.length, 2);
       assertEquals(signals[0] instanceof AbortSignal, true);
       assertEquals(signals[0], signals[1]);
+    }));
+});
+Deno.test("scheduled routes — explicit legacy departure is honored rather than registration reference", async () => {
+  let calls = 0;
+  await withEnv(ENV, () =>
+    withMockFetch(async (url) => {
+      calls++;
+      if (calls === 1) {
+        return jsonResponse({ result: { path: [generalPath()] } });
+      }
+      const parsed = new URL(url);
+      assertEquals(parsed.searchParams.get("DAY"), "2");
+      assertEquals(parsed.searchParams.get("TIME"), "1330");
+      const path = scheduledPath();
+      path.info.departureTime = "13:31:00";
+      path.info.arrivalTime = "14:17:30";
+      return jsonResponse({ result: { notificationCode: 0, path: [path] } });
+    }, async () => {
+      const rows = await (await handler(
+        makeRequest("POST", BASE, {
+          body: { ...REQUEST, subwayDeparture: { day: 2, time: "1330" } },
+        }),
+      )).json();
+      assertEquals(calls, 2);
+      assertEquals(rows[0].searchContext, {
+        day: 2,
+        time: "1330",
+        timetableStatus: "used",
+        basis: "requested",
+      });
     }));
 });

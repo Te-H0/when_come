@@ -38,6 +38,18 @@ async function routeInput(): Promise<SaveRouteRequest> {
 }
 
 describe('서버 없는 로컬 가상 체험 경계', () => {
+  it('늦은 밤에 등록해도 기본 데모 경로는 서버 정책과 같은 고정 참고 시간표를 쓴다', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-11-29T14:50:00Z'));
+    try {
+      const routes = await api.searchRoutes(126.9784, 37.5666, 126.982, 37.57, {
+        startName: '서울 가상 출발지', endName: '서울 가상 도착지',
+      });
+      expect(routes[0].searchContext).toEqual({ day: 1, time: '0800', timetableStatus: 'used', basis: 'registration_reference' });
+      expect(networkCalls).toBe(0);
+    } finally { vi.useRealTimers(); }
+  });
+
   it('시간표 경로의 급행·환승·검색 기준은 합성 데이터로만 보여주고 외부 호출하지 않는다', async () => {
     const routes = await api.searchRoutes(126.9784, 37.5666, 126.982, 37.57, {
       startName: '서울 가상 출발지', endName: '서울 가상 도착지', subwayDeparture: { day: 1, time: '0800' },

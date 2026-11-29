@@ -1,15 +1,36 @@
 import { getCurrentUserId } from '@/lib/supabase';
-import { PERSONAL_SPLASH_USER_HASHES } from './personalSplashTarget';
+import { PERSONAL_SPLASH_USER_ROLES } from './personalSplashTarget';
+import type { PersonalSplashRole } from './personalSplashTarget';
 
-export async function isPersonalSplashUser(userId: string | null): Promise<boolean> {
-  if (!userId) return false;
-  if (import.meta.env.DEV && import.meta.env.VITE_LOCAL_DEMO === 'true' && import.meta.env.VITE_PERSONAL_SPLASH_PREVIEW === 'true') {
-    const { DEMO_USER_ID } = await import('@/dev/demo/session');
-    return userId === DEMO_USER_ID;
+export async function getPersonalSplashRole(userId: string | null): Promise<PersonalSplashRole | null> {
+  if (!userId) return null;
+  if (import.meta.env.DEV && import.meta.env.VITE_LOCAL_DEMO === 'true') {
+    const preview = import.meta.env.VITE_PERSONAL_SPLASH_PREVIEW;
+    if (preview === 'true' || preview === 'owner' || preview === 'jiwu' || preview === 'default') {
+      const { DEMO_USER_ID } = await import('@/dev/demo/session');
+      if (userId === DEMO_USER_ID) return preview === 'jiwu' ? 'jiwu' : preview === 'default' ? null : 'owner';
+    }
   }
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(userId));
   const fingerprint = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
-  return PERSONAL_SPLASH_USER_HASHES.includes(fingerprint);
+  return PERSONAL_SPLASH_USER_ROLES[fingerprint] ?? null;
+}
+
+export async function isPersonalSplashUser(userId: string | null): Promise<boolean> {
+  return await getPersonalSplashRole(userId) !== null;
+}
+
+export function loadStartupLogoImage(): Promise<HTMLImageElement> {
+  return new Promise<HTMLImageElement>((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error('Startup logo unavailable'));
+    image.src = '/icon_512.png';
+  });
+}
+
+export async function loadStartupLogoSource(): Promise<string | null> {
+  return (await loadStartupLogoImage()).src;
 }
 
 export async function loadPersonalSplashImage(): Promise<HTMLImageElement> {

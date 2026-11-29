@@ -39,3 +39,7 @@ Supabase는 로컬 (`supabase start`)과 원격 두 개를 운영한다.
 | 원격 | `https://kifxccvqofsdyonbhmnc.supabase.co` | 프로덕션 |
 
 로컬 키는 `supabase start` 출력에서 확인. 원격 키는 Supabase 대시보드 > Settings > API.
+
+## 시작 화면의 DEV 전용 역할 미리보기
+
+`VITE_PERSONAL_SPLASH_PREVIEW=owner|jiwu|default`와 `npm run dev:demo`를 함께 사용한다. 기존 `true`는 owner 별칭이다. DEV와 가상 사용자 모드에서만 적용되며 운영 역할은 기존 계정 해시로 결정한다. 실제 인증 정보나 운영 사용자를 바꾸지 않는다.

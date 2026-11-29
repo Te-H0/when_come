@@ -6,6 +6,7 @@ export interface SubwayDeparture {
 }
 export interface RouteSearchContext extends SubwayDeparture {
   timetableStatus: "used" | "unavailable" | "not_applicable";
+  basis?: "registration_reference" | "requested";
 }
 export interface RouteSegmentLine {
   routeName: string;
@@ -88,15 +89,13 @@ export function normalizeStationPlaceName(name: string): string {
     "",
   );
 }
-export function departureForSeoulNow(now: Date = new Date()): SubwayDeparture {
-  const seoul = new Date(now.getTime() + 9 * 60 * 60 * 1000);
-  const weekday = seoul.getUTCDay();
-  return {
-    day: weekday === 0 ? 3 : weekday === 6 ? 2 : 1,
-    time: String(seoul.getUTCHours()).padStart(2, "0") +
-      String(seoul.getUTCMinutes()).padStart(2, "0"),
-  };
-}
+/**
+ * Registration discovers reusable commute paths rather than a live departure.
+ * Use a representative weekday morning even when the app is opened at night.
+ * Keep this policy separate from station identity and explicit legacy requests.
+ */
+export const REGISTRATION_REFERENCE_DEPARTURE: Readonly<SubwayDeparture> =
+  Object.freeze({ day: 1, time: "0800" });
 export function isSubwayDeparture(value: unknown): value is SubwayDeparture {
   return isRecord(value) &&
     (value.day === 1 || value.day === 2 || value.day === 3) &&
