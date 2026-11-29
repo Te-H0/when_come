@@ -5,7 +5,7 @@ import { getPersonalSplashRole, loadPersonalSplashPhoto, loadStartupLogoSource }
 import { watchPersonalStartupImages } from '../services/iosStartupImages';
 import { acquireStartupTheme } from '../services/startupTheme';
 import { STARTUP_LOGO_CONTENT, STARTUP_LOGO_IMAGE } from '../services/startupLogoGeometry';
-import { reportStartupLayout } from '../services/startupLayoutProbe';
+import { measureStartupLogoOffset } from '../services/startupLogoViewport';
 import type { ReactNode } from 'react';
 import type { PersonalSplashRole } from '../services/personalSplashTarget';
 
@@ -34,7 +34,7 @@ export function PersonalSplash({ children, resolveRole = getPersonalSplashRole, 
   const roleRef = useRef<PersonalSplashRole | null>(null);
   const closed = useRef(false);
   const overlayRef = useRef<HTMLDivElement>(null);
-  const logoRef = useRef<SVGSVGElement>(null);
+  const [logoOffset, setLogoOffset] = useState(0);
   const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
   useLayoutEffect(() => phase !== 'done' ? acquireStartupTheme() : undefined, [phase]);
@@ -110,13 +110,21 @@ export function PersonalSplash({ children, resolveRole = getPersonalSplashRole, 
     } else if (logo) enter('logo');
   }, [identityResolved, initialReady, role, photo, photoFailed, logo]);
 
-  useEffect(() => {
-    if (role !== 'owner' || (phase !== 'logo' && phase !== 'photo')) return;
-    const frame = requestAnimationFrame(() => {
-      if (overlayRef.current) reportStartupLayout(phase, overlayRef.current, logoRef.current);
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [role, phase]);
+  useLayoutEffect(() => {
+    if (phase !== 'logo') return;
+    const measure = () => {
+      if (overlayRef.current) setLogoOffset(measureStartupLogoOffset(overlayRef.current));
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    window.addEventListener('orientationchange', measure);
+    window.visualViewport?.addEventListener('resize', measure);
+    return () => {
+      window.removeEventListener('resize', measure);
+      window.removeEventListener('orientationchange', measure);
+      window.visualViewport?.removeEventListener('resize', measure);
+    };
+  }, [phase]);
 
   useEffect(() => {
     if (phase !== 'photo' || role !== 'owner') return;
@@ -137,10 +145,10 @@ export function PersonalSplash({ children, resolveRole = getPersonalSplashRole, 
         <img src={photo} alt="" draggable={false} className="w-full rounded-card object-contain shadow-card" style={{ maxHeight: '65dvh' }} />
         <p className="text-center text-section font-medium tracking-wide text-text-primary">지우 화이팅</p>
       </div> : phase === 'logo' && logo && <div key="logo" className="flex w-4/5 max-w-xs justify-center animate-in fade-in-0 duration-200 motion-reduce:animate-none">
-        <svg ref={logoRef} role="img" aria-label="언제와 로고" className="w-full"
+        <svg role="img" aria-label="언제와 로고" className="w-full"
           viewBox={`${STARTUP_LOGO_CONTENT.x} ${STARTUP_LOGO_CONTENT.y} ${STARTUP_LOGO_CONTENT.width} ${STARTUP_LOGO_CONTENT.height}`}
           preserveAspectRatio="xMidYMid meet"
-          style={{ height: 'auto', maxHeight: '50dvh', aspectRatio: `${STARTUP_LOGO_CONTENT.width} / ${STARTUP_LOGO_CONTENT.height}`, overflow: 'hidden' }}>
+          style={{ height: 'auto', maxHeight: '50dvh', aspectRatio: `${STARTUP_LOGO_CONTENT.width} / ${STARTUP_LOGO_CONTENT.height}`, overflow: 'hidden', transform: `translateY(${logoOffset}px)` }}>
           <image href={logo} width={STARTUP_LOGO_IMAGE.width} height={STARTUP_LOGO_IMAGE.height} />
         </svg>
       </div>}

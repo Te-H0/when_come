@@ -557,11 +557,6 @@ export default function Home() {
         <div className="space-y-3">
           {groupedSegments.map((group, groupIdx) => (
                 <section key={getGroupKey(group)} aria-label={`${groupIdx + 1}번째 교통수단`}>
-                  <div className="px-1 mb-2">
-                    <span className="inline-flex h-6 w-6 items-center justify-center rounded-pill bg-surface-muted text-caption font-medium text-text-secondary tabular-nums" aria-hidden="true">
-                      {groupIdx + 1}
-                    </span>
-                  </div>
                   {/* step_group 2개 이상: flex-row 가로 배치 (2개면 드래그 정렬 활성화) */}
                   {(() => {
                     const orderedGroup = orderGroup(group, cardOrders);
@@ -587,7 +582,10 @@ export default function Home() {
                           >
                             <div className="flex items-start justify-between mb-2">
                               <div className="flex-1 min-w-0">
-                                <div className="mb-1">
+                                <div className="mb-1 flex items-center gap-3">
+                                  <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-pill bg-surface-muted text-caption font-medium text-text-secondary tabular-nums" aria-hidden="true">
+                                    {groupIdx + 1}
+                                  </span>
                                   <StopName
                                     name={seg.stop.displayName ?? seg.stop.name}
                                     alias={seg.stop.alias ?? undefined}

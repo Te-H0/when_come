@@ -83,7 +83,7 @@ it('저장 후 재생성된 정류장을 다시 조회하고 경로를 왕복해
   await user.click(screen.getByRole('button', { name: 'route-b' }))
   await user.click(screen.getByRole('button', { name: 'route-a' }))
   const firstGroup = screen.getByRole('region', { name: '1번째 교통수단' })
-  expect(within(firstGroup).getAllByRole('button').map(button => button.textContent)).toEqual(['B', 'A'])
+  expect(within(firstGroup).getAllByText(/^[AB]$/).map(name => name.textContent)).toEqual(['B', 'A'])
 
   await act(async () => { await dragHandlers.at(-1)?.(dragEvent('C-1', 'D-1')) })
   await waitFor(() => expect(payloads).toHaveLength(2))

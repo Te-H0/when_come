@@ -65,12 +65,18 @@ describe('홈 교통수단 카드', () => {
     expect(within(screen.getByRole('region', { name: '1번째 교통수단' })).queryByText('3번째')).not.toBeInTheDocument()
   })
 
-  it('대안 정류장은 같은 번호 아래 두 카드로 표시한다', () => {
+  it('대안 정류장은 각 카드 이름 옆에 같은 구간 번호를 표시한다', () => {
     client.setQueryData(['routes'], [{ ...route, route_stops: [stop('시장', 1, 1), stop('아파트', 2, 1), stop('신도림', 3, 2)] }])
     mountHome()
     const firstGroup = screen.getByRole('region', { name: '1번째 교통수단' })
     expect(within(firstGroup).getByText('시장역')).toBeVisible()
     expect(within(firstGroup).getByText('아파트역')).toBeVisible()
+    expect(within(firstGroup).getAllByText('1')).toHaveLength(2)
+    for (const name of ['시장역', '아파트역']) {
+      const header = within(firstGroup).getByText(name).closest('[data-slot=card]')
+      expect(header).not.toBeNull()
+      expect(header?.textContent).toContain('1')
+    }
     expect(screen.getAllByRole('region')).toHaveLength(2)
   })
 })
