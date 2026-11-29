@@ -244,3 +244,15 @@ GET /searchPubTransPathT?SX={lng}&SY={lat}&EX={lng}&EY={lat}&apiKey={key}
 | `31` | GTX-A | | |
 
 > ⚠️ BE `route-search`는 ODsay `subwayCode`를 서울 지하철 API `subwayId` 형식(`"1001"` 등)으로 변환해서 반환함. `transitColors.ts` 참고.
+
+## subwayPathSchedule — 시간표 기반 지하철 경로 보완 (2026-11-29)
+
+- `GET /v1/api/subwayPathSchedule`, 기존 `ODSAY_API_KEY`와 Referer 인증을 사용한다.
+- 필수 `SID/EID`는 ODsay 역 ID다. `MODE=1` 출발 기준, `DAY=1/2/3` 평일/토요일/일요일·공휴일, `TIME=HHmm`이다. 선택 경유역 `MID`는 이번 구현에 고정하거나 노출하지 않는다.
+- `result.notificationCode=0`만 요청 조건의 정상 경로로 사용한다. 첫차/막차 대체(2/3)는 일반 길찾기로 fallback한다.
+- `path[].info`: `totalTime`, `transferCount`, `departureTime`, `arrivalTime`, `cardFare` 등. 총 소요시간에 초기 대기시간을 임의로 추가하지 않는다.
+- `subPath[]`: `movingType=1` 탑승, 2 환승, 3 경유. `startID/endID`, `wayCode`, `wayName`, `isExpressLane`을 보존한다. `laneID`는 일반 길찾기의 `subwayCode`와 다른 체계이므로 같은 변환 함수를 그대로 적용하지 않는다.
+- 일반 길찾기에서 선택 장소와 역 이름·호선이 정확히 일치하는 순수 지하철 후보의 ID를 재사용하여 최대 1회만 추가 호출한다. 별도 역 검색이나 화면 자동 반복 조회는 없다.
+- 실제 개봉→뚝섬 평일08:00 검증에서 신도림 환승 후보를 확인했다. 특정 환승역을 하드코딩한 결과가 아니며 다른 시간·요일의 경로는 달라질 수 있다.
+- 응답 정규화·부분 실패·저장 경계는 [API 계약](../../../docs/api/contracts/scheduled-subway-routing.md), [스펙](../../../docs/specs/scheduled-subway-routing/SDD.md)을 따른다.
+- [공식 Reference](https://lab.odsay.com/guide/releaseReference?platform=web)

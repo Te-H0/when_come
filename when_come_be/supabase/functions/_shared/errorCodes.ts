@@ -83,8 +83,10 @@ export type ArrivalErrorCode =
 // ─── STOP_* — 정류장/노선 검색 (`search-stops`, `stop-buses` 함수) ────────────
 export type StopErrorCode =
   | "STOP_QUERY_REQUIRED"
+  | "STOP_PARAMS_INVALID"
   | "STOP_NOT_FOUND"
   | "STOP_PROVIDER_ERROR"
+  | "STOP_PROVIDER_TIMEOUT"
 
 // ─── SUBWAY_* — 지하철 부가정보 (`subway-station-directions` 함수) ────────────
 export type SubwayErrorCode =
@@ -94,6 +96,7 @@ export type SubwayErrorCode =
 
 // ─── ROUTE_SEARCH_* — 경로탐색 (`route-search` 함수) ─────────────────────────
 export type RouteSearchErrorCode =
+  | "ROUTE_SEARCH_INVALID_INPUT"
   | "ROUTE_SEARCH_COORDS_REQUIRED"
   | "ROUTE_SEARCH_NO_RESULT"
   | "ROUTE_SEARCH_PROVIDER_ERROR"

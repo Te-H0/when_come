@@ -539,9 +539,10 @@ export default function Favorites() {
     queries: stops.map(stop => ({
       queryKey: ['arrival', stop.id, stop.type, stop.name],
       queryFn: () => fetchArrival(stop),
-      enabled: !!stop.id,
+      enabled: !!stop.id && isPageVisible,
       refetchOnWindowFocus: false,
       staleTime: Infinity,
+      retry: false,
     })),
   })
 
@@ -574,7 +575,7 @@ export default function Favorites() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [arrivalDataKey])
 
-  // 백그라운드 → 포그라운드 복귀 시 도착 정보 즉시 갱신 (TanStack staleTime 30s 무시).
+  // 백그라운드 → 포그라운드 복귀 시 도착 정보 1회 갱신 (시간 기반 자동 조회 없음).
   // 첫 mount는 스킵 — useQuery가 이미 자동 fetch 함.
   const allArrivalResultsRef = useRef(allArrivalResults)
   allArrivalResultsRef.current = allArrivalResults

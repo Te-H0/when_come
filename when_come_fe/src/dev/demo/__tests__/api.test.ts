@@ -38,6 +38,22 @@ async function routeInput(): Promise<SaveRouteRequest> {
 }
 
 describe('서버 없는 로컬 가상 체험 경계', () => {
+  it('시간표 경로의 급행·환승·검색 기준은 합성 데이터로만 보여주고 외부 호출하지 않는다', async () => {
+    const routes = await api.searchRoutes(126.9784, 37.5666, 126.982, 37.57, {
+      startName: '서울 가상 출발지', endName: '서울 가상 도착지', subwayDeparture: { day: 1, time: '0800' },
+    });
+    expect(routes[0]).toMatchObject({
+      id: 'demo-schedule-sindorim', totalTransferCount: 1,
+      searchContext: { day: 1, time: '0800', timetableStatus: 'used' },
+      schedule: { departureTime: '08:02:00', arrivalTime: '08:48:00' },
+    });
+    expect(routes[0].segments[0].isExpress).toBe(true);
+    expect(routes[0].segments[1].startName).toContain('가상');
+    expect(routes[1].schedule).toBeUndefined();
+    expect(routes[1].searchContext?.timetableStatus).toBe('used');
+    expect(networkCalls).toBe(0);
+  });
+
   it('기존 세션이 있어도 auth constructor·API·텔레메트리 네트워크를 사용하지 않는다', async () => {
     await auth.initAuth();
     const session = await auth.getJwt();

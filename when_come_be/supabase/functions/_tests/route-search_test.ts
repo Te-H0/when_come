@@ -285,16 +285,21 @@ Deno.test("route-search — 지하철 subPath에 way/wayCode 없으면 segment�
   )
 })
 
-// ─── T3: 환승 횟수 산출 (busTransitCount + subwayTransitCount) ──
+// ─── T3: 실제 탑승 구간 수에서 환승 횟수 산출 ──
 
-Deno.test("route-search — busTransitCount=1, subwayTransitCount=2 이면 totalTransferCount=3", async () => {
+Deno.test("route-search — 버스 1회·지하철 2회 탑승이면 환승 2회", async () => {
   await withEnv(ENV, () =>
     withMockFetch(async () =>
       odsayPathResponse([
         {
           pathType: 3,
           info: { totalTime: 60, busTransitCount: 1, subwayTransitCount: 2 },
-          subPath: [],
+          subPath: [
+            { trafficType: 2, sectionTime: 10 },
+            { trafficType: 3, sectionTime: 3 },
+            { trafficType: 1, sectionTime: 20 },
+            { trafficType: 1, sectionTime: 25 },
+          ],
         },
       ]), async () => {
       const res = await handler(makeRequest("POST", BASE, {
@@ -304,19 +309,20 @@ Deno.test("route-search — busTransitCount=1, subwayTransitCount=2 이면 total
       const body = await res.json()
       assertEquals(body[0].busTransferCount, 1)
       assertEquals(body[0].subwayTransferCount, 2)
-      assertEquals(body[0].totalTransferCount, 3)
+      assertEquals(body[0].totalTransferCount, 2)
+      assertEquals(body[0].transferCount, 2)
     })
   )
 })
 
-Deno.test("route-search — busTransitCount=0, subwayTransitCount=2 이면 totalTransferCount=2", async () => {
+Deno.test("route-search — 지하철 2회 탑승이면 환승 1회", async () => {
   await withEnv(ENV, () =>
     withMockFetch(async () =>
       odsayPathResponse([
         {
           pathType: 2,
           info: { totalTime: 45, busTransitCount: 0, subwayTransitCount: 2 },
-          subPath: [],
+          subPath: [{ trafficType: 1, sectionTime: 20 }, { trafficType: 1, sectionTime: 25 }],
         },
       ]), async () => {
       const res = await handler(makeRequest("POST", BASE, {
@@ -325,7 +331,7 @@ Deno.test("route-search — busTransitCount=0, subwayTransitCount=2 이면 total
       const body = await res.json()
       assertEquals(body[0].busTransferCount, 0)
       assertEquals(body[0].subwayTransferCount, 2)
-      assertEquals(body[0].totalTransferCount, 2)
+      assertEquals(body[0].totalTransferCount, 1)
     })
   )
 })
@@ -381,7 +387,7 @@ Deno.test("route-search — 신규 필드(totalWalkMeters, paymentWon, pathType)
       assertEquals(r.totalDistanceMeters, 12400)
       assertEquals(r.paymentWon, 1250)
       assertEquals(r.totalStationCount, 10)
-      assertEquals(r.totalTransferCount, 1)
+      assertEquals(r.totalTransferCount, 0)
     })
   )
 })

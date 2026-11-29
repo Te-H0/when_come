@@ -216,6 +216,7 @@ function RouteChip({ route, isSelected, onSelect }: RouteChipProps) {
 export default function Home() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const isPageVisible = usePageVisibility();
 
   const { data: apiRoutes, isLoading, isError, refetch } = useQuery({
     queryKey: ['routes'],
@@ -405,9 +406,10 @@ export default function Home() {
     queries: allSegments.map(seg => ({
       queryKey: ['arrival', seg.stop.id, seg.stop.type, seg.stop.name],
       queryFn: () => fetchArrival(seg.stop),
-      enabled: !!seg.stop.id,
+      enabled: !!seg.stop.id && isPageVisible,
       refetchOnWindowFocus: false,
       staleTime: Infinity,
+      retry: false,
     })),
   });
 
@@ -486,14 +488,13 @@ export default function Home() {
 
   // 1초마다 리렌더링 → 카운트다운 효과. 화면 안 보일 때(다른 탭/앱 백그라운드) 정지로 배터리 절약.
   const [, forceUpdate] = useState(0);
-  const isPageVisible = usePageVisibility();
   useEffect(() => {
     if (!isPageVisible) return;
     const id = setInterval(() => forceUpdate(n => n + 1), 1000);
     return () => clearInterval(id);
   }, [isPageVisible]);
 
-  // 백그라운드 → 포그라운드 복귀 시 도착 정보 즉시 갱신 (TanStack staleTime 30s 무시).
+  // 백그라운드 → 포그라운드 복귀 시 도착 정보 1회 갱신 (시간 기반 자동 조회 없음).
   // 첫 mount는 스킵 — useQuery가 이미 자동 fetch 함.
   const allArrivalResultsRef = useRef(allArrivalResults);
   allArrivalResultsRef.current = allArrivalResults;

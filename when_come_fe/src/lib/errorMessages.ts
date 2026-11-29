@@ -88,6 +88,7 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
 
   // ROUTE_SEARCH_*
   ROUTE_SEARCH_COORDS_REQUIRED: '출발/도착 좌표가 필요합니다',
+  ROUTE_SEARCH_INVALID_INPUT: '출발·도착 장소와 지하철 출발 기준을 확인해 주세요',
   ROUTE_SEARCH_NO_RESULT: '경로를 찾지 못했습니다',
   ROUTE_SEARCH_PROVIDER_ERROR: '경로탐색 서비스가 일시적으로 불안정합니다',
 

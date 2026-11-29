@@ -2,7 +2,8 @@ import { DEMO_AREAS, DEMO_STOPS, areaForCoordinates } from './catalog';
 import { isFavoriteInput, isInputLines, isInputStop, isRecord, isRouteInput } from './guards';
 import { makeLine, makeStop, matchesDemoRegion, readDemoState, writeDemoState } from './storage';
 import { DEMO_USER_ID } from './session';
-import type { ApiFavoriteStop, ApiRouteOption } from '@/types/api';
+import type { ApiFavoriteStop, ApiRouteOption, SubwayDeparture } from '@/types/api';
+import { currentSeoulDeparture } from '@/features/setup/services/subwayDeparture';
 
 function response(value: unknown, status = 200): Response { return Response.json(value, { status }); }
 function failure(code: string, message: string, status = 400): Response { return response({ error: { code, message } }, status); }
@@ -61,6 +62,35 @@ export async function demoFetch(path: string, options?: RequestInit): Promise<Re
         segments: [{ type: 'subway', sectionMinutes: 19, startName: subway.name, endName: '가상 다음역', startOdsayId: Number(subway.id), way: '가상 다음역', wayCode: 2,
           lines: [{ routeName: subway.laneName ?? '1호선', busRouteId: null, subwayCode: subway.subwayCode ?? null, busType: null }] }] },
     ];
+    // Synthetic UI preview only: these names, IDs and trains are not live routing evidence.
+    if (typeof body.startName === 'string' && typeof body.endName === 'string') {
+      const departure: SubwayDeparture = isRecord(body.subwayDeparture) &&
+        (body.subwayDeparture.day === 1 || body.subwayDeparture.day === 2 || body.subwayDeparture.day === 3) &&
+        typeof body.subwayDeparture.time === 'string' && /^(?:[01]\d|2[0-3])[0-5]\d$/.test(body.subwayDeparture.time)
+        ? { day: body.subwayDeparture.day, time: body.subwayDeparture.time } : currentSeoulDeparture();
+      const originMinutes = Number(departure.time.slice(0, 2)) * 60 + Number(departure.time.slice(2));
+      const clock = (offset: number) => {
+        const minutes = (originMinutes + offset) % (24 * 60);
+        return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}:00`;
+      };
+      const transfer = DEMO_STOPS.find(stop => stop.region === area.id && stop.subwayCode === '1002');
+      if (transfer) {
+        routes.unshift({
+          id: 'demo-schedule-sindorim', totalMinutes: 46, transferCount: 1, totalTransferCount: 1,
+          totalWalkMeters: null, paymentWon: 1550,
+          schedule: { departureTime: clock(2), arrivalTime: clock(48) },
+          segments: [
+            { type: 'subway', sectionMinutes: 8, startName: subway.name, startOdsayId: Number(subway.id),
+              endName: '신도림 · 가상 환승역', endOdsayId: Number(transfer.id), way: '가상 신도림 방면', wayCode: 2, isExpress: true,
+              lines: [{ routeName: '1호선', busRouteId: null, subwayCode: '1001', busType: null }] },
+            { type: 'subway', sectionMinutes: 33, startName: '신도림 · 가상 환승역', startOdsayId: Number(transfer.id),
+              endName: '뚝섬 · 가상 도착역', way: '가상 뚝섬 방면', wayCode: 2, isExpress: false,
+              lines: [{ routeName: '2호선', busRouteId: null, subwayCode: '1002', busType: null }] },
+          ],
+        });
+        routes.forEach(route => { route.searchContext = { ...departure, timetableStatus: 'used' }; });
+      }
+    }
     return response(routes);
   }
   if (endpoint === '/routes' && method === 'GET') {

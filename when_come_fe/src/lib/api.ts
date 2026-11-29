@@ -2,6 +2,7 @@ import type {
   ApiPlace,
   ApiStop,
   ApiRouteOption,
+  RouteSearchOptions,
   ApiOdsayArrival,
   ApiBusArrival,
   ApiBusArrivalByStopId,
@@ -160,10 +161,11 @@ export function searchRoutes(
   startY: number,
   endX: number,
   endY: number,
+  options?: RouteSearchOptions,
 ): Promise<ApiRouteOption[]> {
   return apiFetch<ApiRouteOption[]>('/route-search', {
     method: 'POST',
-    body: JSON.stringify({ startX, startY, endX, endY }),
+    body: JSON.stringify({ startX, startY, endX, endY, ...options }),
   })
 }
 

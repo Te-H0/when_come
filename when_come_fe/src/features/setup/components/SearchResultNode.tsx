@@ -21,6 +21,7 @@ export interface SearchNodeData {
   endName?: string | null;
   /** 지하철 노선 매칭 키 — ODsay subwayCode. 버스 노드는 undefined. */
   subwayCode?: string | null;
+  isExpress?: boolean;
 }
 
 interface SearchResultNodeProps {
@@ -77,7 +78,10 @@ export default function SearchResultNode({ node, routeIndex, onAdd }: SearchResu
           )}
 
           {node.type === 'subway' && (
-            <div className="flex gap-1.5">
+            <div className="flex flex-wrap gap-1.5">
+              {node.isExpress && (
+                <span className="text-caption px-2 py-0.5 rounded-chip bg-surface-info-soft text-text-info font-medium">급행</span>
+              )}
               {node.subwayLine && (
                 <span className="text-caption px-2 py-0.5 rounded-chip bg-surface-muted text-text-secondary font-medium">
                   {node.subwayLine}

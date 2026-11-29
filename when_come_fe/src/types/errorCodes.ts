@@ -90,6 +90,7 @@ export type SubwayErrorCode =
 
 // ─── ROUTE_SEARCH_* — 경로탐색 (`route-search` 함수) ─────────────────────────
 export type RouteSearchErrorCode =
+  | 'ROUTE_SEARCH_INVALID_INPUT'
   | 'ROUTE_SEARCH_COORDS_REQUIRED'
   | 'ROUTE_SEARCH_NO_RESULT'
   | 'ROUTE_SEARCH_PROVIDER_ERROR'

@@ -8,10 +8,11 @@ function apiKey(): string {
   return encodeURIComponent(key)
 }
 
-async function odsayFetch(path: string): Promise<unknown> {
+async function odsayFetch(path: string, signal?: AbortSignal): Promise<unknown> {
   // URI 플랫폼 키는 Referer 헤더로 도메인 인증
   const res = await fetch(`${ODSAY_BASE_URL}${path}`, {
     headers: { Referer: "https://kifxccvqofsdyonbhmnc.supabase.co" },
+    signal,
   })
   if (!res.ok) throw new AppError("ODsay 연결 실패", 502)
 
@@ -220,12 +221,23 @@ export async function stationInfo(stationId: string): Promise<OdsayStationRoute[
 }
 
 export async function searchPubTransPath(
-  sx: number, sy: number, ex: number, ey: number,
+  sx: number, sy: number, ex: number, ey: number, signal?: AbortSignal,
 ): Promise<OdsayPath[]> {
   const result = await odsayFetch(
     `/searchPubTransPathT?SX=${sx}&SY=${sy}&EX=${ex}&EY=${ey}&apiKey=${apiKey()}`,
+    signal,
   )
   return hasPath(result) ? result.path : []
+}
+
+/** One bounded, non-retried timetable query using already resolved station IDs. */
+export function searchSubwayPathSchedule(
+  startId: number, endId: number, day: 1 | 2 | 3, time: string, signal?: AbortSignal,
+): Promise<unknown> {
+  return odsayFetch(
+    `/subwayPathSchedule?SID=${startId}&EID=${endId}&DAY=${day}&TIME=${encodeURIComponent(time)}&MODE=1&apiKey=${apiKey()}`,
+    signal,
+  )
 }
 
 // ─── subwayStationInfo 타입 ─────────────────────────────────────

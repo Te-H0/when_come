@@ -118,6 +118,8 @@
 | `STOP_QUERY_REQUIRED` | 400 | q/arsId 등 검색 파라미터 누락 | "검색어를 입력해 주세요" |
 | `STOP_NOT_FOUND` | 404 | arsId에 해당하는 정류장 없음 | "정류장을 찾을 수 없습니다" |
 | `STOP_PROVIDER_ERROR` | 502 | 외부 정류장 API 오류 | "정류장 검색 서비스가 일시적으로 불안정합니다" |
+| `STOP_PARAMS_INVALID` | 400 | 정류장 상세/주변 조회의 ID·좌표·반경·type 값이 잘못됨 | "정류장 조회 조건을 확인해 주세요" |
+| `STOP_PROVIDER_TIMEOUT` | 504 | 정류장 공급자 응답 제한시간 초과 | "정류장 조회가 지연되고 있어요. 다시 시도해 주세요" |
 
 ### SUBWAY_* — 지하철 부가정보 (`subway-station-directions` 함수)
 
@@ -131,6 +133,7 @@
 
 | Code | Status | 의미 | FE 권장 메시지 |
 |------|--------|------|--------------|
+| `ROUTE_SEARCH_INVALID_INPUT` | 400 | 좌표·역 이름·시간표 검색 조건의 형식 또는 범위 오류 | "검색 조건을 확인해 주세요" |
 | `ROUTE_SEARCH_COORDS_REQUIRED` | 400 | startX/startY/endX/endY 누락 | "출발/도착 좌표가 필요합니다" |
 | `ROUTE_SEARCH_NO_RESULT` | 404 | ODsay 0건 응답 | "경로를 찾지 못했습니다" |
 | `ROUTE_SEARCH_PROVIDER_ERROR` | 502 | ODsay searchPubTransPath 오류 | "경로탐색 서비스가 일시적으로 불안정합니다" |

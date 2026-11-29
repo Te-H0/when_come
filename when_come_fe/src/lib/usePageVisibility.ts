@@ -18,17 +18,17 @@ export function usePageVisibility(): boolean {
 
   useEffect(() => {
     const onVisibilityChange = () => setIsVisible(!document.hidden)
-    const onPageShow = (e: PageTransitionEvent) => {
-      // bfcache 복원이거나(`persisted=true`) 일반 로드 모두 visible로 간주.
-      // 일반 로드는 어차피 useState 초기값으로 true지만 멱등 호출 OK.
-      if (e.persisted || !document.hidden) setIsVisible(true)
-    }
+    // bfcache 복원이어도 실제 숨겨진 탭이면 조회를 재개하지 않는다.
+    const onPageShow = () => setIsVisible(!document.hidden)
+    const onPageHide = () => setIsVisible(false)
 
     document.addEventListener('visibilitychange', onVisibilityChange)
     window.addEventListener('pageshow', onPageShow)
+    window.addEventListener('pagehide', onPageHide)
     return () => {
       document.removeEventListener('visibilitychange', onVisibilityChange)
       window.removeEventListener('pageshow', onPageShow)
+      window.removeEventListener('pagehide', onPageHide)
     }
   }, [])
 

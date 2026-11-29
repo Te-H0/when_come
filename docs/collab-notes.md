@@ -830,3 +830,10 @@ FavoriteStops(단일 정류장 즐겨찾기) 도메인 + 정류장/역 별명(al
 - 외부 API 문서: `when_come_be/docs/external-apis/seoul-subway.md` 전체 필드표 갱신
 
 **테스트:** `arrival-info_test.ts` 6건 추가 (정상 5필드 매핑 / "일반" raw 보존 / 누락 시 null / 미지 enum raw / barvlDt 파싱 / lstcarAt=막차).
+
+## 2026-11-29 — 시간표 지하철 후보 및 도착정보 호출 수명
+
+- 기존 `POST /route-search` 배열 응답을 유지하고 선택 이름·요일/시간 입력과 `searchContext`, `schedule`, 구간 `isExpress`를 추가한다. 구버전 좌표 전용 요청은 기존 일반 검색을 유지한다.
+- 일반 경로에서 검증된 ODsay 역 ID로 시간표 API를 최대 1회 보완한다. 실제 환승 횟수는 탑승 횟수-1이며, 일반/시간표 후보와 급행 표시를 구별한다. 저장은 정류장·방향만 이어가며 검색 시각의 특정 열차를 고정하지 않는다.
+- [계약](api/contracts/scheduled-subway-routing.md), [작업 상태](specs/scheduled-subway-routing/TASKS.md).
+- Home/Favorites의 초 단위 카운트다운은 네트워크 조회가 아니다. 숨김 초기 조회와 공급자 자동 재시도를 차단한다. 상세는 [호출 수명 기록](tech-notes/problems/2026-11-29-arrival-request-lifecycle.md).

@@ -41,6 +41,7 @@ export interface ApiRouteSegment {
   endArsId?: string | null
   way?: string | null
   wayCode?: 1 | 2 | null
+  isExpress?: boolean
   lines: ApiRouteLine[]
 }
 
@@ -65,6 +66,23 @@ export interface ApiRouteOption {
   subwayTransferCount?: number | null
   totalTransferCount?: number | null
   totalStationCount?: number | null
+  searchContext?: RouteSearchContext
+  schedule?: { departureTime: string; arrivalTime: string }
+}
+
+export interface SubwayDeparture {
+  day: 1 | 2 | 3
+  time: string
+}
+
+export interface RouteSearchContext extends SubwayDeparture {
+  timetableStatus: 'used' | 'unavailable' | 'not_applicable'
+}
+
+export interface RouteSearchOptions {
+  startName?: string
+  endName?: string
+  subwayDeparture?: SubwayDeparture
 }
 
 export interface ApiStopRoute {

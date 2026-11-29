@@ -200,6 +200,8 @@ describe('로컬 자동 경로 등록', () => {
 
     expect(await screen.findByText('25분')).toBeInTheDocument();
     expect(routeSearch).toHaveBeenCalledWith({
+      startName: ORIGIN.name,
+      endName: DESTINATION.name,
       startX: ORIGIN.lng,
       startY: ORIGIN.lat,
       endX: DESTINATION.lng,

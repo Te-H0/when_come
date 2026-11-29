@@ -68,3 +68,7 @@ when_come_be/supabase/
 ## 계정별 시작 화면과 iOS 시작 이미지
 
 `features/startup`은 인증된 대상 계정 해시를 확인한 뒤 사진을 동적으로 표시한다. 앱 데이터는 동시에 준비한다. iOS에서는 현재 기기 크기의 PNG를 생성해 다음 실행용 시작 이미지 링크를 등록한다. 계정 변경은 표시와 링크를 제거하고 늦은 요청을 무효화한다. OS의 실제 시작 이미지 갱신은 설치된 iPhone에서 별도 확인한다.
+
+## 자동 검색의 시간표 지하철 후보 보완 (2026-11-29)
+
+`route-search`는 일반 ODsay 경로를 받은 뒤 선택 이름과 첫·마지막 역이 정확히 일치하는 순수 지하철 요청에 한해 `subwayPathSchedule`을 최대 1회 호출한다. FE는 요일·시간과 시간표/일반 후보를 구분하며 기존 정류장·방향 저장을 재사용한다. 추가 DB·API 키는 없다. [계약](../api/contracts/scheduled-subway-routing.md), [작업 상태](../specs/scheduled-subway-routing/TASKS.md).

@@ -24,8 +24,9 @@ import { getJwt } from "@/lib/supabase";
 import { safeStorage } from "@/lib/safeStorage";
 import { SELECTED_ROUTE_KEY } from "@/features/route/selectedRouteStorage";
 import { subwayApiCodeToLineName, seoulBisTypeToOdsayBusType } from "@/utils/transitColors";
-import { wayCodeToUpdn } from "@/utils/transitDirection";
-import type { ApiPlace, ApiStop, ApiRouteOption } from "@/types/api";
+import { providerDirectionToUpdn } from "@/utils/transitDirection";
+import type { ApiPlace, ApiStop, ApiRouteOption, SubwayDeparture, RouteSearchContext } from "@/types/api";
+import { currentSeoulDeparture, departureClock, departureDayLabel } from "../services/subwayDeparture";
 import { toast } from "sonner";
 import { showApiErrorToast } from "@/lib/errorToast";
 import UnifiedStopPicker from "@/features/stop-picker/UnifiedStopPicker";
@@ -39,6 +40,8 @@ interface SearchRouteResult {
   totalTransferCount: number | null
   totalWalkMeters: number | null
   paymentWon: number | null
+  searchContext?: RouteSearchContext
+  schedule?: ApiRouteOption['schedule']
 }
 
 function formatWalkDistance(meters: number | null): string | null {
@@ -51,7 +54,10 @@ function apiRouteToSearchResult(route: ApiRouteOption): SearchRouteResult {
   const nodes: SearchNodeData[] = route.segments.map((seg, idx) => {
     if (seg.type === 'subway') {
       const line = seg.lines[0]
-      const lineName = line ? subwayApiCodeToLineName(line.subwayCode ?? '') || line.routeName : ''
+      const mappedLineName = line ? subwayApiCodeToLineName(line.subwayCode ?? '') : ''
+      const lineName = line
+        ? ((route.schedule || mappedLineName === line.subwayCode) ? line.routeName || mappedLineName : mappedLineName || line.routeName)
+        : ''
       return {
         id: `${route.id}-${idx}`,
         name: seg.startName,
@@ -64,6 +70,7 @@ function apiRouteToSearchResult(route: ApiRouteOption): SearchRouteResult {
         endName: seg.endName ?? null,
         // route-search 응답의 subwayCode를 노드에 보존 — 저장 시 stopRoute로 복사됨
         subwayCode: line?.subwayCode ?? null,
+        isExpress: seg.isExpress,
       }
     }
     return {
@@ -88,6 +95,8 @@ function apiRouteToSearchResult(route: ApiRouteOption): SearchRouteResult {
     totalTransferCount: route.totalTransferCount ?? null,
     totalWalkMeters: route.totalWalkMeters ?? null,
     paymentWon: route.paymentWon ?? null,
+    searchContext: route.searchContext,
+    schedule: route.schedule,
   }
 }
 
@@ -120,6 +129,8 @@ export default function SetupRoute() {
   const [endPlace, setEndPlace] = useState<ApiPlace | null>(null);
   const [mode, setMode] = useState<'auto' | 'manual'>('auto');
   const [showManualPlaces, setShowManualPlaces] = useState(false);
+  const [departureMode, setDepartureMode] = useState<'now' | 'custom'>('now');
+  const [subwayDeparture, setSubwayDeparture] = useState<SubwayDeparture>(() => currentSeoulDeparture());
 
   // reverseOf 프리필: 출발지/도착지 placeholder 힌트용 이름
   const placeSearchPlaceholder = import.meta.env.DEV && import.meta.env.MODE === 'localdev' ? '검색어 입력' : '장소·주소 검색';
@@ -215,12 +226,16 @@ export default function SetupRoute() {
     }
   };
 
-  const handlePlaceChange = (field: 'start' | 'end', place: ApiPlace | null) => {
-    const previous = field === 'start' ? startPlace : endPlace;
-    if (previous === place) return;
+  const invalidateSearch = () => {
     routeSearchRequestRef.current += 1;
     setSearchResults([]);
     setRouteSearchStatus('idle');
+  };
+
+  const handlePlaceChange = (field: 'start' | 'end', place: ApiPlace | null) => {
+    const previous = field === 'start' ? startPlace : endPlace;
+    if (previous === place) return;
+    invalidateSearch();
     if (field === 'start') setStartPlace(place);
     else setEndPlace(place);
   };
@@ -234,6 +249,10 @@ export default function SetupRoute() {
       const routes = await searchRoutes(
         parseFloat(startPlace.x), parseFloat(startPlace.y),
         parseFloat(endPlace.x), parseFloat(endPlace.y),
+        {
+          startName: startPlace.name, endName: endPlace.name,
+          ...(departureMode === 'custom' ? { subwayDeparture } : {}),
+        },
       );
       if (request !== routeSearchRequestRef.current) return;
       const results = routes.map(apiRouteToSearchResult);
@@ -435,7 +454,7 @@ export default function SetupRoute() {
           directionHeadsign: null, // D11: 저장 안 함
           // UnifiedStopPicker 경유 수동 추가면 directionUpdn/directionNextStop 직접 사용
           // 자동 검색(route-search) 경유라면 wayCode → updn 변환
-          directionUpdn: node.directionUpdn ?? wayCodeToUpdn(node.wayCode),
+          directionUpdn: node.directionUpdn ?? providerDirectionToUpdn(node.wayCode, node.way),
           directionNextStop: node.directionNextStop ?? node.endName ?? null,
         }),
         stopRoutes: node.type === 'subway'
@@ -655,13 +674,64 @@ export default function SetupRoute() {
         {/* 노드 추가 */}
         <TabsContent value="auto" className="space-y-3">
           <Card className="p-4 rounded-card border border-border-subtle shadow-card bg-surface-card">
+            <div className="mb-3 space-y-2">
+              <Label htmlFor="route-departure-mode" className="text-label text-text-secondary">지하철 출발 기준</Label>
+              <select
+                id="route-departure-mode"
+                value={departureMode}
+                onChange={event => {
+                  if (event.target.value !== 'now' && event.target.value !== 'custom') return;
+                  setDepartureMode(event.target.value);
+                  if (event.target.value === 'custom') setSubwayDeparture(currentSeoulDeparture());
+                  invalidateSearch();
+                }}
+                className="h-11 w-full rounded-control border border-border-subtle bg-surface-input px-3 text-body text-text-primary"
+              >
+                <option value="now">지금 출발</option>
+                <option value="custom">출발 시간 설정</option>
+              </select>
+              {departureMode === 'custom' && (
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-1">
+                    <Label htmlFor="route-departure-day" className="text-caption text-text-secondary">시간표 요일</Label>
+                    <select
+                      id="route-departure-day"
+                      value={subwayDeparture.day}
+                      onChange={event => {
+                        const value = event.target.value;
+                        if (value !== '1' && value !== '2' && value !== '3') return;
+                        setSubwayDeparture(previous => ({ ...previous, day: value === '1' ? 1 : value === '2' ? 2 : 3 }));
+                        invalidateSearch();
+                      }}
+                      className="h-11 w-full rounded-control border border-border-subtle bg-surface-input px-2 text-label text-text-primary"
+                    >
+                      <option value="1">평일</option>
+                      <option value="2">토요일</option>
+                      <option value="3">일요일·공휴일</option>
+                    </select>
+                  </div>
+                  <div className="min-w-0 space-y-1">
+                    <Label htmlFor="route-departure-time" className="text-caption text-text-secondary">출발 시각</Label>
+                    <Input
+                      id="route-departure-time" type="time" step="60"
+                      value={subwayDeparture.time ? departureClock(subwayDeparture.time) : ''}
+                      onChange={event => {
+                        setSubwayDeparture(previous => ({ ...previous, time: event.target.value.replace(':', '') }));
+                        invalidateSearch();
+                      }}
+                      className="h-11 w-full min-w-0 rounded-control border-border-subtle text-body"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
             {(!startPlace || !endPlace) && (
               <p className="text-label text-text-secondary mb-3">출발지와 도착지를 선택해 주세요.</p>
             )}
             <Button
               onClick={handleAutoSearch}
               className="w-full bg-text-primary hover:bg-text-primary/90 rounded-control h-11 text-body font-medium text-white"
-              disabled={!startPlace || !endPlace || isSearching}
+              disabled={!startPlace || !endPlace || isSearching || (departureMode === 'custom' && !/^(?:[01]\d|2[0-3])[0-5]\d$/.test(subwayDeparture.time))}
             >
               {isSearching ? (
                 <Loader2 className="w-[18px] h-[18px] mr-2 animate-spin" />
@@ -680,6 +750,21 @@ export default function SetupRoute() {
 
           {searchResults.length > 0 && (
             <div className="space-y-2">
+              {searchResults[0].searchContext && (
+                <div role="status" className="px-1 text-caption text-text-secondary space-y-1">
+                  {searchResults[0].searchContext.timetableStatus === 'not_applicable' ? (
+                    <p>일반 경로 · 시간표 미반영</p>
+                  ) : (
+                    <p>{searchResults[0].searchContext.timetableStatus === 'unavailable' ? '요청한 기준: ' : ''}{departureDayLabel(searchResults[0].searchContext.day)} {departureClock(searchResults[0].searchContext.time)} 출발 기준</p>
+                  )}
+                  {searchResults[0].searchContext.timetableStatus === 'unavailable' && (
+                    <p>시간표 경로를 불러오지 못해 일반 경로를 표시해요.</p>
+                  )}
+                  {searchResults.some(route => route.schedule) && (
+                    <p>시간표 기준 예상 경로예요. 저장 후에는 실시간 도착정보를 확인해요.</p>
+                  )}
+                </div>
+              )}
               {/* 정렬 칩 */}
               <div className="flex gap-2 flex-wrap">
                 {([
@@ -723,8 +808,13 @@ export default function SetupRoute() {
                             {/* 부가 정보 chip */}
                             <div className="flex flex-wrap gap-1.5">
                               <span className="text-caption text-text-secondary bg-surface-muted px-2 py-0.5 rounded-chip">
-                                {route.totalTime}분
+                                {route.schedule ? '탑승 후 약 ' : ''}{route.totalTime}분
                               </span>
+                              {route.searchContext && (
+                                <span className="text-caption text-text-secondary bg-surface-muted px-2 py-0.5 rounded-chip">
+                                  {route.schedule ? '시간표 경로' : '일반 경로'}
+                                </span>
+                              )}
                               {route.totalTransferCount !== null && (
                                 <span className="text-caption text-text-secondary bg-surface-muted px-2 py-0.5 rounded-chip">
                                   {route.totalTransferCount === 0 ? '직통' : `환승 ${route.totalTransferCount}회`}
@@ -741,6 +831,11 @@ export default function SetupRoute() {
                                 </span>
                               )}
                             </div>
+                            {route.schedule && (
+                              <p className="mt-2 text-label text-text-secondary">
+                                {route.schedule.departureTime.slice(0, 5)} 탑승 · {route.schedule.arrivalTime.slice(0, 5)} 도착
+                              </p>
+                            )}
                           </button>
                         </CollapsibleTrigger>
 
