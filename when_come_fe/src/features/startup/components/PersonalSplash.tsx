@@ -5,6 +5,7 @@ import { getPersonalSplashRole, loadPersonalSplashPhoto, loadStartupLogoSource }
 import { watchPersonalStartupImages } from '../services/iosStartupImages';
 import { acquireStartupTheme } from '../services/startupTheme';
 import { STARTUP_LOGO_CONTENT, STARTUP_LOGO_IMAGE } from '../services/startupLogoGeometry';
+import { reportStartupLayout } from '../services/startupLayoutProbe';
 import type { ReactNode } from 'react';
 import type { PersonalSplashRole } from '../services/personalSplashTarget';
 
@@ -32,6 +33,8 @@ export function PersonalSplash({ children, resolveRole = getPersonalSplashRole, 
   const phaseRef = useRef<SplashPhase>('checking');
   const roleRef = useRef<PersonalSplashRole | null>(null);
   const closed = useRef(false);
+  const overlayRef = useRef<HTMLDivElement>(null);
+  const logoRef = useRef<SVGSVGElement>(null);
   const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
   useLayoutEffect(() => phase !== 'done' ? acquireStartupTheme() : undefined, [phase]);
@@ -108,6 +111,14 @@ export function PersonalSplash({ children, resolveRole = getPersonalSplashRole, 
   }, [identityResolved, initialReady, role, photo, photoFailed, logo]);
 
   useEffect(() => {
+    if (role !== 'owner' || (phase !== 'logo' && phase !== 'photo')) return;
+    const frame = requestAnimationFrame(() => {
+      if (overlayRef.current) reportStartupLayout(phase, overlayRef.current, logoRef.current);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [role, phase]);
+
+  useEffect(() => {
     if (phase !== 'photo' || role !== 'owner') return;
     const fade = reducedMotion ? undefined : window.setTimeout(() => setPhotoFading(true), OWNER_PHOTO_MS - 150);
     const finish = window.setTimeout(() => {
@@ -120,13 +131,13 @@ export function PersonalSplash({ children, resolveRole = getPersonalSplashRole, 
 
   return <>
     <div aria-hidden={phase !== 'done'} style={{ visibility: phase === 'done' ? 'visible' : 'hidden' }}>{children}</div>
-    {phase !== 'done' && <div role="status" aria-label="앱 준비 중" className="fixed inset-0 z-[100] flex items-center justify-center"
+    {phase !== 'done' && <div ref={overlayRef} role="status" aria-label="앱 준비 중" className="fixed inset-0 z-[100] flex items-center justify-center"
       style={{ backgroundColor: 'var(--surface-startup-photo)', opacity: photoFading ? 0 : 1, transition: reducedMotion ? 'none' : 'opacity 150ms ease-out' }}>
       {phase === 'photo' && photo ? <div key="photo" className="flex w-4/5 max-w-xs flex-col items-center gap-5 animate-in fade-in-0 duration-200 motion-reduce:animate-none">
         <img src={photo} alt="" draggable={false} className="w-full rounded-card object-contain shadow-card" style={{ maxHeight: '65dvh' }} />
         <p className="text-center text-section font-medium tracking-wide text-text-primary">지우 화이팅</p>
       </div> : phase === 'logo' && logo && <div key="logo" className="flex w-4/5 max-w-xs justify-center animate-in fade-in-0 duration-200 motion-reduce:animate-none">
-        <svg role="img" aria-label="언제와 로고" className="w-full"
+        <svg ref={logoRef} role="img" aria-label="언제와 로고" className="w-full"
           viewBox={`${STARTUP_LOGO_CONTENT.x} ${STARTUP_LOGO_CONTENT.y} ${STARTUP_LOGO_CONTENT.width} ${STARTUP_LOGO_CONTENT.height}`}
           preserveAspectRatio="xMidYMid meet"
           style={{ height: 'auto', maxHeight: '50dvh', aspectRatio: `${STARTUP_LOGO_CONTENT.width} / ${STARTUP_LOGO_CONTENT.height}`, overflow: 'hidden' }}>
