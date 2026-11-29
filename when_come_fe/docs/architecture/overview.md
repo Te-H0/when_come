@@ -188,4 +188,4 @@ groupedSegments: Map<stepGroup, RouteSegment[]>
 
 ## 계정 역할별 시작 표시 (2026-11-29)
 
-`Startup` 인증 대기에는 따뜻한 배경만 보여주고 문구·spinner를 표시하지 않는다. `PersonalSplash`는 default 로고 / owner 로고→사진 / jiwu 사진 역할로 최소1000ms씩 표시한다. 앱 query는 뒤에서 실행하고 마지막 단계가 초기 로딩을 기다린다. 사진 자산은 두 대상만 요청하며 계정 변경·8초 준비 상한·늦은 자산 응답을 무효화한다. 인증 전 역할을 추측하지 않는다. 실물 OS 시작 캐시와 앱 내 전환 검증은 구분한다.
+`Startup` 인증 대기에는 따뜻한 배경만 보여준다. `PersonalSplash`는 default 로고·jiwu 사진을 초기 query 로딩 중에만 표시하고, owner는 로고 로딩 후 사진을 고정1000ms 표시한다. `startupTheme.ts` lease는 준비 완료·오류에서 html/body/root 및 theme-color를 정상 앱 색으로 복원한다. 로고는 투명 `public/startup-logo.png`를 사용한다. 사진은 두 대상만 요청하고 계정 변경·8초 준비 상한·늦은 자산 응답을 무효화한다. 인증 전 역할을 추측하지 않으며 OS 시작 캐시와 앱 내 검증은 구분한다.

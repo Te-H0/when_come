@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { initAuth } from '@/lib/supabase';
+import { acquireStartupTheme } from '@/features/startup/services/startupTheme';
 import type { ReactNode } from 'react';
 
 interface StartupProps {
@@ -11,6 +12,7 @@ interface StartupProps {
 export function Startup({ children, initialize = initAuth }: StartupProps) {
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [attempt, setAttempt] = useState(0);
+  useLayoutEffect(() => state === 'loading' ? acquireStartupTheme() : undefined, [state]);
   useEffect(() => {
     let active = true;
     setState('loading');

@@ -25,7 +25,7 @@ export function loadStartupLogoImage(): Promise<HTMLImageElement> {
     const image = new Image();
     image.onload = () => resolve(image);
     image.onerror = () => reject(new Error('Startup logo unavailable'));
-    image.src = '/icon_512.png';
+    image.src = '/startup-logo.png';
   });
 }
 

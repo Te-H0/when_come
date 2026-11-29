@@ -107,9 +107,8 @@ it('기본 로고 시작 이미지는 응원 문구나 개인 사진 없이 같�
   expect(renderBrandStartupImage(loadedImage(), { width: 393, height: 852, pixelRatio: 3 }, canvas)).toContain('data:image/png');
   expect(context.drawImage).toHaveBeenCalledOnce();
   expect(context.fillText).not.toHaveBeenCalled();
-  expect(context.clip).toHaveBeenCalledOnce();
-  const [, , width, height, radius] = context.roundRect.mock.calls[0];
-  expect(radius).toBeCloseTo(Math.min(width, height) * 0.2);
+  expect(context.clip).not.toHaveBeenCalled();
+  expect(context.roundRect).not.toHaveBeenCalled();
 });
 it('본인과 기본 계정의 다음 시작 이미지는 개인 사진 대신 로고를 요청한다', async () => {
   vi.stubGlobal('navigator', { standalone: true });

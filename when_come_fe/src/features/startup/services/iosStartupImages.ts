@@ -1,6 +1,5 @@
 import { getCurrentUserId, subscribeCurrentUserId } from '@/lib/supabase';
 import { getPersonalSplashRole, loadPersonalSplashImage, loadStartupLogoImage } from './personalSplash';
-import { STARTUP_LOGO_CORNER_FRACTION } from './startupBrand';
 
 const STARTUP_LINK_SELECTOR = 'link[data-personal-startup-image]';
 
@@ -45,9 +44,6 @@ function renderStartupImage(image: HTMLImageElement, dimensions: StartupDimensio
     const logoWidth = Math.min(width * 0.8, 320, height * 0.5 * aspectRatio);
     const logoHeight = logoWidth / aspectRatio;
     context.save();
-    context.beginPath();
-    context.roundRect((width - logoWidth) / 2, (height - logoHeight) / 2, logoWidth, logoHeight, Math.min(logoWidth, logoHeight) * STARTUP_LOGO_CORNER_FRACTION);
-    context.clip();
     context.drawImage(image, (width - logoWidth) / 2, (height - logoHeight) / 2, logoWidth, logoHeight);
     context.restore();
     const source = canvas.toDataURL('image/png');
