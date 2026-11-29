@@ -1,5 +1,6 @@
 import { getCurrentUserId, subscribeCurrentUserId } from '@/lib/supabase';
 import { getPersonalSplashRole, loadPersonalSplashImage, loadStartupLogoImage } from './personalSplash';
+import { startupLogoBounds } from './startupLogoGeometry';
 
 const STARTUP_LINK_SELECTOR = 'link[data-personal-startup-image]';
 
@@ -41,10 +42,13 @@ function renderStartupImage(image: HTMLImageElement, dimensions: StartupDimensio
   context.fillStyle = style.getPropertyValue('--surface-startup-photo').trim() || '#DEDAD4';
   context.fillRect(0, 0, width, height);
   if (content === 'logo') {
-    const logoWidth = Math.min(width * 0.8, 320, height * 0.5 * aspectRatio);
-    const logoHeight = logoWidth / aspectRatio;
+    const bounds = startupLogoBounds(image.naturalWidth, image.naturalHeight);
+    const logoAspectRatio = bounds.width / bounds.height;
+    const logoWidth = Math.min(width * 0.8, 320, height * 0.5 * logoAspectRatio);
+    const logoHeight = logoWidth / logoAspectRatio;
     context.save();
-    context.drawImage(image, (width - logoWidth) / 2, (height - logoHeight) / 2, logoWidth, logoHeight);
+    context.drawImage(image, bounds.x, bounds.y, bounds.width, bounds.height,
+      (width - logoWidth) / 2, (height - logoHeight) / 2, logoWidth, logoHeight);
     context.restore();
     const source = canvas.toDataURL('image/png');
     return source.startsWith('data:image/png') ? source : null;

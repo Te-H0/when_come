@@ -4,6 +4,7 @@ import { getCurrentUserId, subscribeCurrentUserId } from '@/lib/supabase';
 import { getPersonalSplashRole, loadPersonalSplashPhoto, loadStartupLogoSource } from '../services/personalSplash';
 import { watchPersonalStartupImages } from '../services/iosStartupImages';
 import { acquireStartupTheme } from '../services/startupTheme';
+import { STARTUP_LOGO_CONTENT, STARTUP_LOGO_IMAGE } from '../services/startupLogoGeometry';
 import type { ReactNode } from 'react';
 import type { PersonalSplashRole } from '../services/personalSplashTarget';
 
@@ -125,7 +126,12 @@ export function PersonalSplash({ children, resolveRole = getPersonalSplashRole, 
         <img src={photo} alt="" draggable={false} className="w-full rounded-card object-contain shadow-card" style={{ maxHeight: '65dvh' }} />
         <p className="text-center text-section font-medium tracking-wide text-text-primary">지우 화이팅</p>
       </div> : phase === 'logo' && logo && <div key="logo" className="flex w-4/5 max-w-xs justify-center animate-in fade-in-0 duration-200 motion-reduce:animate-none">
-        <img src={logo} alt="언제와 로고" draggable={false} className="w-full object-contain" style={{ maxHeight: '50dvh' }} />
+        <svg role="img" aria-label="언제와 로고" className="w-full"
+          viewBox={`${STARTUP_LOGO_CONTENT.x} ${STARTUP_LOGO_CONTENT.y} ${STARTUP_LOGO_CONTENT.width} ${STARTUP_LOGO_CONTENT.height}`}
+          preserveAspectRatio="xMidYMid meet"
+          style={{ height: 'auto', maxHeight: '50dvh', aspectRatio: `${STARTUP_LOGO_CONTENT.width} / ${STARTUP_LOGO_CONTENT.height}`, overflow: 'hidden' }}>
+          <image href={logo} width={STARTUP_LOGO_IMAGE.width} height={STARTUP_LOGO_IMAGE.height} />
+        </svg>
       </div>}
     </div>}
   </>;

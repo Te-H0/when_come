@@ -45,7 +45,9 @@ async function finishLoading(finish: () => void) {
 
 it('기본 계정은 로딩 중 로고만 표시하고 준비되면 1초를 강제로 기다리지 않는다', async () => {
   const query = pendingQuery(); const { loadPhoto } = renderSplash(null, query); await tick();
-  expect(screen.getByAltText('언제와 로고')).toHaveAttribute('src', '/logo.png');
+  const logo = screen.getByRole('img', { name: '언제와 로고' });
+  expect(logo).toHaveAttribute('viewBox', '285 171 1205 595');
+  expect(logo.querySelector('image')).toHaveAttribute('href', '/logo.png');
   expect(loadPhoto).not.toHaveBeenCalled();
   await finishLoading(query.finish);
   expect(screen.queryByRole('status')).toBeNull();
@@ -62,11 +64,11 @@ it('지우 계정은 로고 없이 로딩 중 사진만 표시하고 준비되�
 it('본인 계정은 데이터 로딩까지 로고를 유지한 뒤 사진을 정확히 1초만 표시한다', async () => {
   const query = pendingQuery(); renderSplash('owner', query); await tick();
   await tick(2000);
-  expect(screen.getByAltText('언제와 로고')).toBeInTheDocument();
+  expect(screen.getByRole('img', { name: '언제와 로고' })).toBeInTheDocument();
   expect(screen.queryByText('지우 화이팅')).toBeNull();
   await finishLoading(query.finish);
   expect(screen.getByText('지우 화이팅')).toBeInTheDocument();
-  expect(screen.queryByAltText('언제와 로고')).toBeNull();
+  expect(screen.queryByRole('img', { name: '언제와 로고' })).toBeNull();
   await tick(999); expect(screen.getByText('지우 화이팅')).toBeInTheDocument();
   await tick(1); expect(screen.queryByRole('status')).toBeNull();
   expect(screen.getByText('앱 화면')).toBeVisible();
@@ -79,7 +81,7 @@ it('본인의 늦은 사진은 실제 파일 준비 뒤 1초 표시하고 초기
   let finishPhoto: ((value: string) => void) | undefined;
   renderSplash('owner', { photo: () => new Promise(resolve => { finishPhoto = resolve; }) });
   await tick(); await tick(121);
-  expect(screen.getByAltText('언제와 로고')).toBeInTheDocument();
+  expect(screen.getByRole('img', { name: '언제와 로고' })).toBeInTheDocument();
   await act(async () => { finishPhoto?.('/photo.jpg'); });
   expect(screen.getByText('지우 화이팅')).toBeInTheDocument();
   await tick(999); expect(screen.getByText('지우 화이팅')).toBeInTheDocument();

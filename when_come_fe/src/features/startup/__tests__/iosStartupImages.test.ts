@@ -118,3 +118,17 @@ it('본인과 기본 계정의 다음 시작 이미지는 개인 사진 대신 �
   expect(mocks.loadImage).not.toHaveBeenCalled();
   stop();
 });
+
+it('iOS에서도 원본 여백이 아닌 보이는 로고 경계를 화면 정중앙에 배치한다', () => {
+  const context = drawingContext();
+  const canvas = { width: 0, height: 0, getContext: () => context, toDataURL: () => 'data:image/png;base64,logo' };
+  const image = document.createElement('img');
+  Object.defineProperties(image, { naturalWidth: { value: 1774 }, naturalHeight: { value: 887 } });
+  renderBrandStartupImage(image, { width: 393, height: 852, pixelRatio: 3 }, canvas);
+  const [source, x, y, width, height, left, top, displayWidth, displayHeight] = context.drawImage.mock.calls[0];
+  expect(source).toBe(image);
+  expect([x, y, width, height]).toEqual([285, 171, 1205, 595]);
+  expect(left + displayWidth / 2).toBeCloseTo(393 / 2);
+  expect(top + displayHeight / 2).toBeCloseTo(852 / 2);
+  expect(displayWidth / displayHeight).toBeCloseTo(1205 / 595);
+});
